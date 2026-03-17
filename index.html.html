@@ -1,0 +1,1405 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>观宇咨询智能排班系统</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.9/babel.min.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC", sans-serif; }
+  /* 隐藏微信/浏览器调试面板 */
+  #__vconsole, .vc-mask, .vc-panel, [class*="vconsole"], [id*="vconsole"] { display:none !important; }
+  /* 离线提示 */
+  .offline-banner { display:none; position:fixed; bottom:12px; left:50%; transform:translateX(-50%); background:#fef3c7; color:#92400e; padding:8px 16px; border-radius:12px; font-size:12px; z-index:9999; box-shadow:0 4px 12px rgba(0,0,0,0.1); }
+  .offline-banner.show { display:block; }
+</style>
+<script>
+// 彻底拦截所有控制台输出，防止调试面板显示任何内容
+(function(){
+  var noop = function(){};
+  var origError = console.error;
+  console.warn = noop;
+  console.log = noop;
+  console.info = noop;
+  console.debug = noop;
+  // 只保留真正的JS运行错误
+  console.error = function(){
+    var msg = String(arguments[0] || "");
+    if (msg.indexOf("tailwind") > -1 || msg.indexOf("Babel") > -1) return;
+    origError.apply(console, arguments);
+  };
+})();
+</script>
+</head>
+<body>
+<div id="root"></div>
+<div id="offline-banner" class="offline-banner">📡 首次使用需联网加载资源，之后可离线使用</div>
+<script type="text/babel">
+const { useState, useMemo, useRef, useEffect } = React;
+
+
+
+const DAYS = ["周一","周二","周三","周四","周五","周六","周日"];
+const WEEKDAY_IDX = [0,1,2,3];
+
+// 工时四舍五入到0.5（半小时）
+function roundHalf(v) { return Math.round(v * 2) / 2; }
+const WEEKEND_IDX = [4,5,6];
+const LOGO_SRC = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/4gHYSUNDX1BST0ZJTEUAAQEAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADb/2wBDAAUDBAQEAwUEBAQFBQUGBwwIBwcHBw8LCwkMEQ8SEhEPERETFhwXExQaFRERGCEYGh0dHx8fExciJCIeJBweHx7/2wBDAQUFBQcGBw4ICA4eFBEUHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh7/wAARCACMAcADASIAAhEBAxEB/8QAHQAAAgIDAQEBAAAAAAAAAAAAAAcGCAEEBQMCCf/EAFYQAAECBQEDBQkMBQcLBQEAAAECAwAEBQYRBxIhMQgTQVFhFCI3cYGRkpOxFRYXMlJVVmNzobLRGCN0s8E2QkRTVHWUJCYnMzRDZHKiwvAlNThigoP/xAAbAQEBAAIDAQAAAAAAAAAAAAAAAQUHAgQGA//EADQRAAIBAwEFBQYFBQAAAAAAAAABAgMEEQUGEiExcTRBUVKRExQVJFOBFiMyQuEiM0Nhof/aAAwDAQACEQMRAD8AuXBATBkQAQRjIgyIZBmCDMGREygEEGRBmGUAggzBmGUAggzBkQygEEGRBkQygEEY2hACIoMwQQQAQQQQAQQQQAQQQQAQQQQAQQQQAQQQQAQQQQAQQQQAQQQQAQQQQAQQQQAQQQQAQQQQAQQQQAQQQQAQQQQAQQQQAQQQQAQQQQAGPkx9GNGuTop9KmJw7+bQVAdZ6I+VarGlBzlyRyjFykoo4t23ZKUNJZSnnpsjIQDw7TC8qN8XC+vLcyiXA6EIBz54489MPTk05MvrUtxxRUSY03M790aa1Xam7uqzVOW7Fdx7ix0ahSgt9ZZ1nLyuYcKov0E/lGsu9roA3VVfoJ/KOQ6Y1XTxjHw1a9+o/UyEbC28iOy5fd1jhVnPQT+Uarl/3cOFYcH/AOE/lHEejTe4GO5DVbz6jPotPtvIjuO6iXkOFac9Wj8o1XdSL1Twrjnq0flEff4xpPcYyFHUrp86jPotOtfIiRu6m3wnhXXPVo/KPuU1gvKXUkTM9z6Bx7wBXnxEMf6Y0HyMRkY3lxUWHNnNaZaP9iHjSNRqtVJcvStVcOMBSFJTlJ80dKUvq4GHdtU2l4dIWgfwivVLqT1Kn0TbKlAJOFpzuUnphoy80h9ht5tWULSFA9kYW/uL60mpwqvDPjW0q2XOCwPGzL1lK24JSYQJecxuTnvV+KJgk9UVkamXGXUPMrKHEKCkqB3giLBWRVvdm3JWeJG2pOyvHyhuMe22W12d/F0a36l/08brGmRtWp0/0s7ceLs3LNTLUs4+2h50EtoKsKVjjgdMesLW+Uj4abION/NTPEeKPYowQy4IIIAIIIIAIIIIAIIIIAIIIIAIIIIAIIIIAIIIIAIIIIAIIIIAIIIIAIIIIAIIIIAIIIIAIIIIAIIIIAIIIIAIIIIAIIIIADEZ1JJFpTODg7SPxCJMYi2p7iWrNm3VqCUoKST1AKEYzWE3Y1UvBnZsu0Q6oStaqUpS5RUzOO7CB8UDio9QiL2/cM7c93U6iyaUybU2+EFxQyoJwSezgIh9x1Z+tVRcwtRDCSUso6An847+jKcanUI4/pB/AqNa6TotGE4e2W820bNuoeztpTXPBZxjT23UMpQ5LrcUBvUpZyY+jp7bB4ySvTMSwYEZjZS0eySwqa9DWfv1w+O+yIK04tVXGRV6w/nHmrTO0lcaer1h/OJnBHNaVZr/ABoe/XHnfqQk6XWeTvpyvWK/OPNWlFmK401XrFfnE63QRyWm2q5U16F9+ufO/UgStI7IPGmq9ar8481aO2Gob6Yr1qvzhheWMRzVjQX7UPf7nzv1Fs/orYLrake5jiSd2UvKz7YVVet/3pVZ6hIfLzDJ2mFHiGzwB7eMWdOMxXnWtzZ1AmR9Q3/GPMbW2lNWacY44mc0G8r1LncnJtYI0HTxBh26GOqctF4KUSETSkpHUMJMIMvQ9eT+ras+YP8AxavwpjzmyEXG/wDszK7RRxafdDHha314abI+ymfYIZULW+vDTZH2Uz7BG1TwYyhBAIIA5N31tm3Lcn65MNLeakmS6pCPjEDqhRjlIW5gH3Bqe8fKTDQ1HkJWqWTV5CenRIyr8stLswRnmk4+NFc5TTLT6ZmWpaX1LYW68sNtpCE5UonAHlMCk9/SRtz5hqXpJjC+UlbiUFRoNSwBn4yY5UzycZdmWdf98zxCEKXvZA4CK8zCFBbrSO+IUpCQOnBwImS4RYvUnXCv29djlNptOkHJUy7L7ZeCtvC07WDgxG/0jLt+aaV5lfnEP1tSUX6UqBSoU6UBB+zhu8nyxLTuDTlmoVijS03NmYcSXF8SBjEGGiJfpGXb81Ur/q/OO7ZnKIffqjcrc1KYalnlhIflif1eekg8RDPd0n0/cbUj3tyidoEbScgiKf3bIM0u56rTpcqLUrNuNN7RydlKiBFHBl9mVocbS40sLQsBSVA5BB6Yy860ykKdcQ2CcAqOBEf0wUpWnNuKUoqJpkvkk7z+rTC45XalCxqbsqKT3eN4OP5pgcRwidk/7Wxj7QQGeksf7Wx6wRQWnsT9QnW5OSRMTMy6cNtt5KlHsAjt+8m+vo5WsfYrgXBaTV7UVdiyElPy1OZqbD7pacKXgC2rGRu6tx+6IfZmv7NcuiQpE7RkyDM25zZfL2QgkHG7x4HlhFGx74UMKtqsKHUZdX5Rj3i3qCCLXq4I4Yl1bvugXdLxd2yY3GbYz9oIx3bJD+lsesEUgFlXz9HK16lcaVXt+5qPLiZqtKqUkyTshx5tSRnxmJkmC+LTiHUhba0rT0FJyI9Dwinmhd/1S2rvkqfMTzi6POOhl5pxZKW88FjqMXBGemKQU+rmrc3YNxs0xdAE20+wHmnudxtdBGOwx6aP6vIvuuzNIepQkHWmOeb/AFmdvfgiOJyt6GZq1KfXWm8rkZjYcUPkL3e2EdpFW1W9qRRajt7DXdCWXT/9F96c57DAuOBb7UW6ZezrSnK9Mth3mAA21tYLiiQAB54TKOUk+tSUC10grIAJf3Ak439kSDlJ0O8bqRTKTb9LdmpBvL760qACl8EjtwCTCXOkGoe/NvO+mN8QJFsJW87YXLNLdr9LQ4pAUpPdKTskjeOMenvytX6RUz/EJ/OKlfA9qF9HHPTEcS7LLuK1G2HK9TDJpmFENbSgSojGfaIZLhFzzeVqY/lFTP8AEJ/OOzLPMzMuh9hxLrTgCkLSchQPTFFNP7eXdF40yiNJyl94F1WPioG9R9g8sXqkpdqUlGZWXRsMsoS22kdCQMARTiyBazahzmn7MhNoo3d8tNKUgr29nYWN4B8eYilg68tXFdsjRJyiiQbm1c2l7ndrC/5ox44n+sFsi67BqVKQkGYDfOy5xwcTvEUxlpKsyk2zMNSE62+w4FpUGTlKhv8AugVF/CrAycY6YQlw8olFPrs7ISdviaYl3lNoe57G3g4zExuq93xoibklmXxUJyTS020lB20PLGyd3HcTFSRS6mONPm8k8eZVvgEi4mjl+Td/UycqTtI9z5dh0NNK29rnD0+aJ5n/AMzFHKNXr7osimQpUzV5OWSoqDbaFAZPExu+/PUzH/u1c8yomS4LrwCKRTF+6hy4BmK/VmQrcnnFKTmGXyabtuWuagvydXrM3Oy6ZBxwNurJAUFIAPj3nzxSYLJwQDhBAgGF7yg3lMaVVVSN5UW0eRSwP4wwoXXKKGdKKl9qz+8THVvUvd558GdvT+1U+qKmNo3Y6omejqf9JdC+3P4FRFW0DAiYaQJxqTRD9efwKjwVrJe8RX+0bM1J/Kz6FvumCMiMHcY2MaoDMZjBPZBkQBmCMZ7YM9sAZgjGR0mCAMRXDXYrRqG+VJICpdvZ3ceMWPPmjj3NbdHuKUMvVJND27vV4wpPiMYrWNPd9b+zi8MyOl3sbOuqkllFTud38RD+5Oqtqy5k5/pq/wAKYhF66QVSnFc1QHO75Yb+ZJw4kdnXE65PUlOyVmPonZV2XWqcWQhxOycYSOHnjzOhaZXs7/8AMjww+J6LWb+hdWWacu9cBlQtb68NNkfZTPsEMrqha314abI+ymfYI94eMGUIIBBAHPuOR906BUacCAZqVcZBO8DaSR/GKDd/IzoUnaDss7tDG4gpVu8R3R+hBilGuFCXQdT6vLlGy1MO90s9RSvf90RlRZ287kYb0Xna+2vvH6XhshW/acTsDB7Cr7op9akmuo3NSZFHx35xpOcZ/ngn+MSmpX45N6N06yTtc9LzRLhPAsp3pT59/kjtcmCgqq+pLc+tBMvS2VPkkbts96kf9RPkgXkc7lFJ2NWqi2N+wwynzJxDP0mvGVsbQOWrc7LOzDRqSmebbO/Kun7oWXKP8L9UB3/q2vYY7E7/APFSUO8Zrg9ioMPuHPpnqzSr5rjtKkqdMyzjbJdKnCMYBxiKs6jfy9uD+8H/AMZhi8kvwiTn7Cr2iFzqMf8APy4P2978ZgEXM0t8G1t/3XL/ALtMRzX2y6ve9sSdOoymA8zNB1XOqwNnESPS3wbW1/dcv+7TEjVwinEo/ZU41ZeqMnM1jJRSptaJjmRtZIyndFgf0hLGz/q6j6g74jdx8nyo1a4qjVEXHLNpnJlb4QWidnaOccI0f0ban9J5b1R/KIcuHeTL9ISx/wCqqP8AhzGf0hLH/qqj/hzCj1O0enLGtk1x+tNTiQ+lrmkNkHvs7/uiD2Nb7l03ZI0BqZTLLm1lIcUMhOEk/wAIDgWU/SEsb+rqX+HMRHV/WC1brsGoUOmonhNTATzZcZKQCD1x4/o2VL6TS3qT+UH6NlT+k0r6k/lAcCB6T6e167plurUtUqmXkJxCXg4vBOMKOB4jFzes8YX+i1gTFgUqfkn6iieVNPh0KQgp2RsgY+6GBuikYutf7wNoWch5iWlZqbmn0ttNTCAtBwckkHshMWnqfcNeuem0Vmg28FTkwholMknvQTvPDoGTGOVXcaanfrVGbcHM0tkBQ+sVvJ8xxG5yS7fE9dU7cTqApqnNc20ejnVjf5gTEBaBO7GegYhFcrK4G5WmUmlyFVcYqAmeddaZcKVhvYUMnHRkiOlrRrPIW63MUS3HW5qsjvFu8W5c9O/pV2QgbZt66dSLke7lLs7MuK25qbeV3iATxUr2CLkJG5phUbhn9Q6HLt1CpzI7sQpbYeUobA4kjqiyeqGlsjftWlp6oVabl0yzRbbabAwMnJPjO7zRCa/oW5SbXbmLQqk01Xpdv9aoL2RM9aR1dkJ+iX5etn3Fzrs/Oc+wrZfk5tRIUM7wQeHjgUsnpjpNRLGrD1VlJt+cmXGuaQXQP1YJycePdDHOAMmIfplf9FvmjompF5Dc4kf5TKKWNtpXi6R2xMAcwIxUa16rTmn9bkKfK0hieTNS5eKnHCkpO0Rj7ohVK5Q1SnatKSS7YkkJmHkNlQdJIBOMxNeUZZVIrFqz90TZf7upcgrucJXhBwSd46d5MVbtf+U9KH/GN/igFyLf653BU7V08mKvRloamm32UpKkAjClgHceyK9/DjqB/bpXhv8A1Cfyh3cqTwQTn7VL/vBFUqG7IsVuSfqbCn5Ft9CphpPFbYI2h5REZUT74cr/ABv7ulcfYJ/KBeuWoIQr/LpYHHDmE/lHXmbr0XVLuhmyppDqkEIO7crG4wnXMYXs8N+OwQKOzX+pTVY02seqzykqmppK1uqSkAE4EaXJL8Jsz/djv424zrJ4HtPfsV+wQckzwmzP92O/jbik7i1sEEEDiELzlDeCuoj61n94mGGYX/KBGdL6gMf7xr94mOpfdmn0Z27DtVPqiq7aNwiY6SJxqNRD9efwqiLto4RLtJ0/6Q6Kfrz+Exri0qfMw6o2TqPZZ9C2MYJjIjB6Y2garPN91LTSnVqCUJTkk9AhWVPUGpe6DwkeZTLhWEZGSR1x2dXq+JClopTDmH5r45B3pQPzhSB/o6OiNd7W67WpVlb20sNc8HqNE0uFWDq1VlPkTr4QK98tj0Yx8INe+Ux6MQbn4xz5jx3xzU/qszvwq08iJ18IFd+Wz6MfbWoVbQ4CsMLR0jZxED5+Dn+2Ktd1JPPtWR6TaP8AYh0WxfMjVHUSs0kS00rckE96ryxLwcjO7EVo585BCiCN4PVDt0yri61QEl5WZhg82s53nqMe+2Y2hq3r9hcfq7mea1jSo2yVSnyJXjMATjhjHVGU8TGY9vgwAYha314abI+ymfYIZULW+vDTZH2Uz7BFAyhBAIBAGCYRPK0thM3QZK6WEp52SXzL53b21nd4++x54dNeqUnRqRNVWoOc1KyrSnHVYzhIGTFRdY9UJ6/JtMtLoXKUZhe00zne4ehS4jKhck4Tk9EW+5N9rC3NPmpt4J7rqhEw6Qc4TwSnPZv88VIdlJpqUZm3JZ5uXeJDTqkEIWRxAPAw2dDdXXLTCaFcKnXqOT+qdA2lSx6u1Psgis7mtGld6XJqLP1ikSDTsm8hsIUp5KScA53ExBr9mapbdlU3TmfQ23NS765ydShYWAVbmxkdOAT5RFs69XpGk2rM3C66kyjUtz6VZ3KBHe+ckeeKO1afnroud+ee2nZypTWQniQVEBI8gwPJBkROeTzc9AtK552q16eVKtmW5psBtS9ok7+A3YwPPGxW9K71uirztxUansvU6pvrmpVxT6ElTayVJJBORuPTC3uKmvUesTtJmCC9KuFtwgcFY3j+EXY0o8Gtukbv/TmfwCBXwN6w5GZpdl0WmziAiZlZFll1IOQFJQARnxiINylLnrVrWjIztDn1Sb7k4G1LAzlOOENNPCNSrUunVVhLNSkmJttKtpKHUBQB698U4lOPhh1C+krnX8UQfDDqF9JXPREW095tqfR6m+oTB7zbT6LepnqEwLkpvc2oN13NTDS61WFTcrthwtqSOI4GONRKrP0SqMVWmTBl5uXJU06N5SSCPYTFkOU1QKFS9NS/T6VJSkwZxpIW20EnG/IhK6ISkrPaqUOUnWG5hhx1QW24MhQ2FHePHiIVHv8ADDqF9JHPREHww6hfSNz0RFtPeban0epv+HTB7zbU+j1N9QmKTJW7THVG+KtqHQaZP19b8rMzqG3Wykd8k5yItfjPZHGlbUtyUmmpqVodPZfaVtNuIZAUk9YjsjcIEKu6tX57jajVimItehTIZcH65+XCnF5SCSTjtjk0nW+u0lhbFLoVGkmXDtLQw1shR6zgRxNe8fC/X88OdR+ARPeT/pra14WjMVKuSrz0yiaU2FIcKRgRDkQtWqC1KKlWdbZJ3kmWGT5cR0qRrfXqQypmlUOjSTSztKSy1sgnrOBDq+AnTz5vmPXmD4CdPPm+Y9eYYGUKL9Ia8v7HTvHsRyanrBP1OaM1UbXoE0+RguOy4KiOrOIeZ0J08+b5n15iGaz6VWZa+ndRrNLlXmpxnYDSlvZBJUBjHTugOBFNPNTpty9aVKS9tUOSM1MBlbrDASsJPHG7si1gG+KK6aeESgbx/tyPYYvXFIyGa3+CW5f2FcU3tf8AlPSv2xv8UXI1v8Ety/sK4ptbH8p6V+2N/iiMLkWq5UfghnP2qX/eCKqW5Tfdm4JCkh4Md2TKGecPBG0oDJ88Wz5ScjO1LSqblafKPzb5mWCGmWytRAWM7hvirKbRu1KgpNuVgKByCmVWCPugENee5PapSRfm3LulAhptTiiW8DAGeMItwYDiQc4JGevESJdt3uoELo1eUCMEFh3B+6N+09MrvuGsMyAos5JslQDz8wyptLaM7zkjecdEDkmS/WTfo9p79iv2CDkmeE2Z/ux38bcd7lVSMpSLbtKjyuylErtpSgHfgJSM+eODyTPCbM/3Y7+NuBO4tbBBBFOIGIDr6M6Y1AfWNfvExPogevIzprPD6xr94mOlqL+VqdGduw7TT6orI2g7olmlScagUY/XH8JiNoREr0vR/n7SD9cfwmNW2U83cOqNkag/lZ9C0kfJxmMiMjhG3lyNWETuWx6VXqmahNrfS6UhJCVbsCOYNLaF/XTXpRPsRnEYyto1lWm5zpptncp39xTioxm0iAfBbQv66a9KD4LaF/XTXpRP8QYj5fANP+kjn8TuvOxfnS2hY/10z6ULvUS3PexUmm2n1OS74y2VcQRxBiweITfKJc2H6Vv+X7Iwm0GiWdKylOnDDRk9I1C5qXUYSllMXAehpaBObblWGSR+r/7oTXP9sNvk5r236x2Br/ujy2zFPd1CLPQa/H5OTHGIzAII26a9CFrfXhpsj7KZ9ghlQtb68NNkfZTPsEAMoQCAQQBDNbt+lVxJAJJklgADO/EV80k0aq90TDFRrrLtPowOVBYKXXx1JHQD1xbJ5pt5BbeQlxB4pUMgx9oSEgADAHAQGSL3FYlu1q0U2w/JIZkm0BLHNjCmVDgpJ64qjqdphcllOOqfl1TtNIPNzjCSUgb9yhxB+6LrKjzfYZfaU082hxtYwpK05B8kC5K4coG45t6zrdtCnMTDqVSTExOKbaUoY2AEoyBjrJHijicmizHqte5rNQlHWpSkpDiUuoKdt47k8eOACfNFqBLS4SlIYawBgd4OA4CPtDTaBhDaUg9CU4zAZKo8omwKrSr0nK7JSL8xS6irnS40grLbmMKCscN+/wAsRej3pqPSqezTabUKuxLNd602GVYTk7hwi660IWkpUkKB4gjMefc0v/Z2vQEBk5FhMVSWtClt1qcXN1Ey6VzDq+JWoZI8mceSO9GEgDgMRmBAPCEJyp7zqNIfpNDo087Kvq2pl9TRwcAYAPjznyQ+zwjQnKRS517npuQln3MbO042FHEAUUrNwVusIQ3VKpNTaGztJS4skA9eIZnJos+rT18y1xPSr8vT6elSw64gpDq1JKQlOeO4k57Is173aF8zyPqUx0Gmm2kBtpCW0DglIwB5IFyfaYyIwkYEZgQIDBAd4gCluvaFnV6vkNrILqN4SfkCIrTqrXKcyWJCen5VonaKGlFIz1xe9+l0195Tr0hLOOK+MpTYJPjMfHuLSPmyT9SmJg5ZKO++W6vnqq+tVB75bq+eqr61UXi9xKR82SfqUwe4lI+bJP1KYoyUd98t1fPVV9aqNafq9eqDHc89UahMtZ2ubcUpQyOmL1+4tI+a5T1KYPcWj/Ncp6lMQmSp2gNl1et33TqmqTfZptPc59x5xBSlRAOEjPE78xcAdcfDLLTTYbabQ2gcEpSAPuj0AxFIziXzRffFaFVofOc2Z2WU0FdRI3RSCs0St0Cprk6jIzMpMsLxktkDI4FJ6eyL843xrzUjJzeO6pVh/HDbQDiAExybrjvW6pqemq9Prdpsm2GWwpvBW4eknsEO4JGOA80eUpKSsogolZdplJOSG0AAnyR7jhAHyvYQgqUQlIGSTwEUw1P1ArVavmpzlNq05LSIcLTDbThSnYTuz4zF0FAKBSoZBGCOuOWLdoPzRI+pTAqKJT9QqdUdQZ2bmp1wDZRziisjsEWE5K9j1GmLnLrqsq5LF9rueUbcGFlBIKlEdAyBjyw7GqDRWnEuN0qSQtJyFBlOR90dAJAxgYA4YiDJ9DhBBBFIBiC66DOnE8PrGv3iYnRiEa3jOnc8PrGvxiOhqjxZ1OjO1Y9pp9UVwbQYlWmaMX3SD9cfwmI82iOza88KTXJSp83znMK2gkHGdxH8Y1Ba140rmM5PgmbJvISqW8ox5tFoxwgzCPm9TrimFq7nTLy6D8VITkjymPJGoN0HjNt+hGwJ7Y2MHji/seJjs/dNZeF9x7ZgzCQRftzH+lN+hHsi+bkPGaR6EfF7cWC7n6fyHs/c+KHTmDMJxF63EeMyj0Y9PfncH9pR6McPx3p3hL0/knwC58UN4wkOUq8kTVJQFDaws4HHEdD36V8j/aU9ne74U2ptceqtxZmH1POMp2FKzwPVHTvtqLbU6LoUU8mS0rRa1C5VSbWEcfnt/EQ5eTKvafrf/wDL/uhE892w9eS5Kv8AclYqChhl1xttB6ykHPtEfHZ+g1fRaRl9oWlZsdogjAjMbJNdBC1vrw02R9lM+wQyoWt9eGqyPspn2CAGUIIBBABHypSQcFQHjMQXW+75mzrLXOU9G1UZpwS0pkZCVq6fIMxEGtKJc0RNQu+9qo3WJoBSpjuvmm0LIzsgHcYAdRIHE8IwDkAggiF/LMPUzR6sSTlyiuTEtT5gKnEOAqH6s4GUndiNrQhx17SW3nHnXHHFSuVKWoknvjxJgME2BBURkZHECBRAG848cJTSyamnOUFfbDsy84y2E7DanCUp+LwHRGddZms3TdElp/bU4uXmGJZdRnHELI2dn4iSR5d3aIAdcYyCSMg+WITorcyrmsKTfmMpn5PMpOIVxS4jdv8AGMHywp7uuG5Lb1uuW4Kat6ZpdN7lFQlSoqBaW2neE9GDk5gCxyiAN5A6swbSdrZBGerO+E3rbX2KtaNp1eiTzplpurMFK217JIJGUnB8hEbmt1MrFFqEjqNb7kwt6mKSJ+USslLzHAnZ4ZA+6AGwSAMk4HaYxtJ3YUnfw38YSV4XS7qfVqPZlozbzUlMtonKtNtEpUy1x5vPXn746GozZpepOm9MknnmpZDrjZRzh75ITu2uvywKN4qATk7vGYAQRkHIiEa9Ous6R3A6w6tpxLKNlaFYI/WJ4ERt6NOOPaXW+684pxxUmkqUo5JOTxMCEt8UY2k7WNoZ6sws9dbsqtIbpFt266lmr1x/mkOn/dIGNpQ7d/3RzHdFAKbzzN4VwVwHnO61Pko2/wDk6oAcHZmMbSc4KhnqzCp1TuK4bNseiUOUne7LiqaxJonCjG8AbS8de8YjXRosXKZz01d9bXXVALVNpfIbDn/J1ZgMDfPCMBQI3EHxQsNErordRbrVq3Msu1ehOllcxjHOo4BR7f4QsNFL8qtqzTRuF5523KrNrZRMOErMs8CRvJ4AwGCzwIBwTvgKgkZUQPHuhW1SZePKPoTTcy4ZddHeWUJWdhW7cccIhV2TsrW9aqrRr8rtQodJlWh7mttOlpDu8YVtAHORnzQKWIBBGQd0YBBGQQd/ERCNK7a977c4qUuqYrlLfKe5UuOBzmRvyNocTvEcjk6PPzFsVtcw866oV6aSCtZUQAU7h2QIM7KdrGRnqzADkkZG7jCauGZmU8qWjSyZh4MKpQJaCzsk7S9+OEdOxn5hevt9MLfdWy2zK7DZUSlOUDgOiAGkSlO9RA8Zg5xv5aPPEcv+0pe76S1T5qoTsklt0ObcqvYUSOg9kJS0dN5ar6hXTb0xcNcRLUktBhSZk7StpIJz54AsdlI37Qwe2BSkjAKgCeG/jCZ1pk3bdtmyqXJT80pLFWZa5xTh23Ej5R6Y5vKamK01dFns0GaeZnnHDzCULICnMjZBHA7+uAHyTgZJ3dMY6OyFXT77au/R+4nlHuSsyNOfbnpdKiFsuBtXfDs6Y1Ja8XLR5N9JrpWp6dVIoaly4SradVnBJ7N58kAN8qSNxUB4zGciElS9MhUqC3Xb6vKpN1KebSsrRNhlpkqGQkZ3HxboYOmNPVSrf9zl3OLhU04cP84lWwn+ancT1QBLYIBBAAYhWtQzp/Oj6xv8YiaGIbrINqw5wfWNfjEY7Vniyq9Gdqx7TT6or82gRstp7Iw2joxHRplPm598MScs4+snGEDPnjSKjOpLdgss2ZOpGEd6TwjwbRvzHu2jeOJie0TTOffAXUplMsnGdhA2lRJpPTahtI2XlzDx6yrEZmhsnqVxHe3cdWjDVtdtabwnnoKZpHRiNltvA4Q2hp9b4/3b3px9iwqF0Je9OPo9htRfh6nXe0Vv4MVAGMbozv6jDW94VC+S96calQ00t+dTsOLnUJxjDb2zCGweoN/1Neo/ENt4MSN1XPK0tlbDDgdnCMADeEdpPX2QsnJlbjqluK2lKOVEneTFoFaGWMpRUpicKjxJfJJj0ldELDYmEPGSmHdn+at4lJj0djslO1jhNH3htNaQXCLK5WlQKxdFTbkKRKrdUpQC3cHYbGd5UeyLeWPbsra9uy1IlBuaTlxXStZ4mNyiUSlUSTTKUqSZlGgMYbTjPjPTHRAj1enaZCzWebZ5zVtXnfvGMRXcCRiMwQRlDDBC1vhKzrRZSglRSGpnJCTgcOJhlGPhTLalpWpCVLT8VRSCR5YA+4IIIAXmvdqVC6rK5ujkmoyL6ZqXbzjnCniPHjOO2IdUNR7Fua2pen35Qam3PSqgtyS7nWcOpSRlJGOOTxh5kRruSMm44XHJWXWs8VKaSSfLACb0Pt2fd07uySNPmKazVnXhIomRghtaFJSSOON8aml2o8lY9r+9K8ZGoydQpKi0jYllLS8jeQQR/wCbxD22dwGd3DEeL0lKPL23pZh1WMbS2wT98Cia0cZfFYvHU6pyEzISs+SqWZdGFKbSN5xx34GPHHI07tW97omajqFIXKaC/WH1BDa5TbUWUnCOJGOHDsiwJabU3zZSkoxjZIGMeKBDSG0BDaUoQOCUjAECCMsBirab6uOW7WJtdQlLjR3QmaQxsoExk53DOCenyR3rNlkTGu2oLUywVsPSsohQWjvVjmwCOow03JdhxxLjjLa1o3pUpIJHiPRGUsNJdU6ltCVr+MoJAKvGYAq9qVa1asy4abQZPuiZtabqzU5Kd4VdzubQ2kdgiz8y02/LOsOoSttaClaVDcRjeMR9OsMugB1pDmycjaSDg9e+PvZgBJclGRal6PcLncvNOe6JQFKbIOwM4AJ6I6ev1Pq8tPW3elLlHJxNCmtuZYbTlZbV8Yj2eWGuywyykpZabaBOSEJAyevdH0UAgg7wRgg9IgBF6nal0u87ImLYtinVOdqlUDbQbVLKQGu+BJUT2jHlhtWHSFUCz6VRlqKlyssltRPyuJEdVmTlGV7bMsw2vhtIbAP3R7YgBU6/W7VZlyh3hQpVU5O0GYLi5dO9TjasZwOk7vvjB1ytpVLDrVMrDlSIwJASqgsufJ2uHlhrkR4CRkw4HBKS4WDnaDSc5684gBUauUi4LrsqgXVTKY7K1elOid9z1qBXggbSc9JwPvj0Y1ztw0gOzNMq7VVCcKkRKqJ5z5IPVmG1s9seBkZMuFxUpLlZOdotJznrziBRY6H0KuIcrt53EyZaerzvOolTxaaHxQfZ4o4Wh1tSVz6OVOiVaXUGpide2VKRhTZ2jhYz0gw8inMfDLDLKdlptDac5whIAz5IEK7aZyVzUvXin0O4y7MKpUg+xLTRQcOs7J2TteQRLdQLvs9y5J2gX1aM33MyAmWnTLFxLo6cFO8eeG4WWi6Hi2guAYC9kZA8cYflmH8B9lt0DgFoCseeAEdoHLpGo1fmrXYn5e0CwlLSZpKglTuR8QHoxmPKx7mXpZcFetq7pObbkpmdXOyM2wwVoXtnfw8nm7YfDTLTTfNtNobQOCUpAA80fL8tLv459hp3Z4baArHngBK2Y45fuuDl7ykhOS1Fp0iJaXefRsF9eTvAPRvPmEa7N20iztd70mq2JtDUy3LIaU1LqWFENgngO0Q9G2W2mw20hLaE8EoSAB5I8nJGTcWVuSrC1nipTYJMAReztRbauyqLp1Hcm1vob5xXOy6kDZ8ZiNaaoWNaNQVKbWlKly+FKSQD3g4HphnMycqworZlmGlHcShsJOPJH2hlpDinENoStfxlBIBV4z0wAqOUiha5W09hta8Vxr4qScdu6Odrqh1Wp+nam23FJE8gkpSSB343nqh0OstO7POtoc2TkbSQcGMOS7Li0rcabWpBykqSCU+LqgBI69WdUaSKhe1pnmzMyq5WryiEZDzaxsleB0jOT542XbSmrv5NFIpUmFCeak23pdCu92lpJ7057CfLiHQttC0KQtIUlW4gjIIjCGkNoCG0pQlO4JSMAeSAEUjUSz6zaEvb+olCqTE3I7IdlTLLIUtAKQpJTjoz546nJsp6pZy6KhL0qap1KnZttVPbmAUq5sJPQf8AzfDcdkpN1ZW7KsOKPFSmwSY9koSlISkAAcANwEAfQ4QQQQAGODfVIerltTVOYWlDrmypBVwyCDj7o70Y2RHxrUo1oSpy5NYOdObpzU480KO29Lplaw5W3kNNpP8AqmTkkeOGXRqNTqSxzMhKoZT0kDefGY6OIMRj7DRrSyX5UePidm5v69z/AHJGAOmPoQYgjKnTCCCCKAgxBBABBBBABB0wQQAQQQQAQQQQAQQQQAQQQQAQQQRMgIIIIZAQQQQyAggghkBBBBDICCCCGQEEEEMgIIIIZAQQRjMMgzBGMwZibwMwRjMGYbwMwRjMGYbwMwRjMGYbwMwRjMGYbwMwRjMGYbwMwRjMGYbwMwRjMGYbwP/Z";
+
+// 日期工具：输入本周一日期，生成前三周+本周共4周日期
+function getMonday(dateStr) {
+  const [y,m,d] = dateStr.split('-').map(Number);
+  const dt = new Date(y, m-1, d);
+  const day = dt.getDay(); // 0=Sun
+  const diff = day === 0 ? -6 : 1 - day;
+  dt.setDate(dt.getDate() + diff);
+  return dt;
+}
+
+function formatDate(d) {
+  return `${d.getMonth()+1}/${d.getDate()}`;
+}
+
+function formatDateFull(d) {
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+
+function computeWeekDates(weekStartStr) {
+  if (!weekStartStr) return null;
+  const mon = getMonday(weekStartStr);
+  const monTime = mon.getTime();
+  const weeks = [];
+  for (let w = -3; w <= 0; w++) {
+    const weekDates = [];
+    for (let d = 0; d < 7; d++) {
+      const dt = new Date(monTime + (w * 7 + d) * 86400000);
+      weekDates.push(dt);
+    }
+    weeks.push(weekDates);
+  }
+  return weeks;
+}
+
+const DEFAULT_HISTORY = [
+  { revenue:[16607,22077,21432,22779,29314,36609,30477], hours:[114,138.5,139,134.5,156,168,162] },
+  { revenue:[19960,20429,18438,16736,28582,32322,23449], hours:[123,121,120,124,139.5,173.5,168.5] },
+  { revenue:[18500,21800,19200,20500,27800,34500,29000], hours:[127.5,130,128.5,128,152,167,141.5] },
+];
+
+const DEFAULT_NORMAL_REVENUE = [20000,22000,21000,22000,28000,35000,30000];
+
+const DEFAULT_EMPLOYEES = [
+  { id:1, name:"干部1", type:"干部", hireDate:"2020-08-20", hireDateUnknown:false, availability:["休","全天","全天","全天","全天","全天","全天"] },
+  { id:2, name:"训练员1", type:"训练员", hireDate:"2020-08-23", hireDateUnknown:false, availability:["全天","全天","休","全天","全天","全天","全天"] },
+  { id:3, name:"全职1", type:"全职", hireDate:"2020-08-26", hireDateUnknown:false, availability:["全天","全天","全天","全天","休","全天","全天"] },
+  { id:4, name:"兼职1", type:"兼职", hireDate:"2020-08-30", hireDateUnknown:false, availability:["10-14","10-14","10-14","10-14","10-14","休","休"] },
+  { id:5, name:"兼职2", type:"兼职", hireDate:"2020-08-31", hireDateUnknown:false, availability:["17-21","17-21","17-21","17-21","17-21","17-21","休"] },
+];
+
+const DEFAULT_FORECAST = [18000,21000,21000,24000,28000,38000,34000];
+
+function calcSPH(rev, hrs) { return hrs > 0 ? rev / hrs : 0; }
+
+function isAnomaly(actual, normal) {
+  if (normal === 0) return false;
+  return Math.abs((actual - normal) / normal) > 0.2;
+}
+
+function midThreeAvg(arr) {
+  if (arr.length < 3) return arr.reduce((a,b)=>a+b,0)/arr.length;
+  const s = [...arr].sort((a,b)=>a-b);
+  const m = Math.floor(s.length / 2);
+  return (s[m-1]+s[m]+s[m+1]) / 3;
+}
+
+function getAdjustment(avg) {
+  if (avg < 130) return 5;
+  if (avg < 180) return 3;
+  if (avg < 200) return 2;
+  return 0;
+}
+
+function runCalc(history, forecast, coefficients, normalRevenue) {
+  const weekSPH = history.map(w => w.revenue.map((r,i) => calcSPH(r, w.hours[i])));
+  const anomalyFlags = history.map(w => w.revenue.map((r,i) => isAnomaly(r, normalRevenue[i])));
+  const correctedRev = history.map((w,wi) => w.revenue.map((r,i) => anomalyFlags[wi][i] ? normalRevenue[i] : r));
+  const correctedSPH = history.map((w,wi) => correctedRev[wi].map((r,i) => calcSPH(r, w.hours[i])));
+  const wdSPHs = [], weSPHs = [];
+  for (let wi=0; wi<3; wi++) {
+    WEEKDAY_IDX.forEach(i => wdSPHs.push(correctedSPH[wi][i]));
+    WEEKEND_IDX.forEach(i => weSPHs.push(correctedSPH[wi][i]));
+  }
+  const wdReplace = midThreeAvg(wdSPHs), weReplace = midThreeAvg(weSPHs);
+  const finalSPH = correctedSPH.map((week,wi) =>
+    week.map((sph,i) => anomalyFlags[wi][i] ? (WEEKDAY_IDX.includes(i) ? wdReplace : weReplace) : sph)
+  );
+  const allSPH = finalSPH.flat();
+  const avgSPH = allSPH.reduce((a,b)=>a+b,0) / allSPH.length;
+  const adjustment = getAdjustment(avgSPH);
+  const targetSPH = avgSPH + adjustment;
+  const dailyStd = coefficients.map(c => targetSPH * c);
+  const avgStd = dailyStd.reduce((a,b)=>a+b,0) / 7;
+  const availHrs = forecast.map((r,i) => dailyStd[i] > 0 ? roundHalf(r / dailyStd[i]) : 0);
+  const dayAvgSPH = DAYS.map((_,i) => finalSPH.map(w => w[i]).reduce((a,b)=>a+b,0)/3);
+  // 替换后的营业额：异常日用正常日预测
+  const finalRev = history.map((w,wi) => w.revenue.map((r,i) => anomalyFlags[wi][i] ? normalRevenue[i] : r));
+  // 替换后的工时：异常日 = 替换营业额 ÷ 替换人时营业额
+  const finalHrs = history.map((w,wi) => w.hours.map((h,i) => anomalyFlags[wi][i] ? roundHalf(finalSPH[wi][i] > 0 ? normalRevenue[i] / finalSPH[wi][i] : 0) : h));
+  const dayAvgRev = DAYS.map((_,i) => finalRev.map(w => w[i]).reduce((a,b)=>a+b,0)/3);
+  const dayAvgHrs = DAYS.map((_,i) => roundHalf(finalHrs.map(w => w[i]).reduce((a,b)=>a+b,0)/3));
+  return { weekSPH, anomalyFlags, finalSPH, wdReplace, weReplace, avgSPH, adjustment, targetSPH, dailyStd, avgStd, availHrs, totalHrs: roundHalf(availHrs.reduce((a,b)=>a+b,0)), dayAvgSPH, dayAvgRev, dayAvgHrs };
+}
+
+// 自动周系数计算
+function autoCalcCoeffs(forecast, dayAvgRev, dayAvgSPH, avgSPH) {
+  // 历史周系数表：dayAvgRev[i] → histCoeff[i]
+  const histCoeff = dayAvgSPH.map(v => v / avgSPH);
+
+  // 找最接近的历史日均营业额，返回其历史周系数
+  function findClosestCoeff(targetRev) {
+    let minDiff = Infinity, bestCoeff = 1;
+    for (let i = 0; i < 7; i++) {
+      const diff = Math.abs(dayAvgRev[i] - targetRev);
+      if (diff < minDiff) { minDiff = diff; bestCoeff = histCoeff[i]; }
+    }
+    return bestCoeff;
+  }
+
+  const minForecast = Math.min(...forecast);
+  const maxForecast = Math.max(...forecast);
+
+  // 最低营业额对应系数 +5%，最高对应 -5%
+  const minCoeff = findClosestCoeff(minForecast) + 0.05;
+  const maxCoeff = findClosestCoeff(maxForecast) - 0.05;
+
+  // 按营业额线性分配
+  const range = maxForecast - minForecast;
+  const raw = forecast.map(f => {
+    if (range === 0) return 1;
+    return minCoeff + (maxCoeff - minCoeff) * (f - minForecast) / range;
+  });
+
+  // 归一化使平均=1.0
+  const rawAvg = raw.reduce((a,b) => a+b, 0) / 7;
+  return raw.map(v => parseFloat((v / rawAvg).toFixed(4)));
+}
+
+function Badge({children, color="amber"}) {
+  const c = {amber:"bg-amber-100/80 text-amber-700 ring-1 ring-amber-200",red:"bg-red-100/80 text-red-700 ring-1 ring-red-200",green:"bg-emerald-100/80 text-emerald-700 ring-1 ring-emerald-200",blue:"bg-sky-100/80 text-sky-700 ring-1 ring-sky-200",violet:"bg-violet-100/80 text-violet-700 ring-1 ring-violet-200"};
+  return <span className={`inline-block px-2 py-0.5 text-xs font-semibold rounded-full ${c[color]||c.amber}`}>{children}</span>;
+}
+
+function Card({title, color="from-violet-500 to-indigo-500", children}) {
+  return (
+    <div className="bg-white rounded-2xl shadow-md overflow-hidden">
+      <div className={`px-4 py-2.5 bg-gradient-to-r ${color} text-white font-semibold text-sm`}>{title}</div>
+      {children}
+    </div>
+  );
+}
+
+function Stat({label,value,unit,sub,hl}) {
+  return (
+    <div className={`rounded-2xl p-4 ${hl?"bg-gradient-to-br from-violet-50 to-purple-50 shadow-lg ring-1 ring-violet-200":"bg-white shadow-md"}`}>
+      <div className="text-xs text-slate-500 mb-1">{label}</div>
+      <div className={`text-2xl font-bold ${hl?"text-violet-700":"text-slate-800"}`}>{value}<span className="text-sm font-normal text-slate-400 ml-1">{unit}</span></div>
+      {sub && <div className="text-xs text-slate-400 mt-1">{sub}</div>}
+    </div>
+  );
+}
+
+function Tab1({history, setHistory, normalRevenue, setNormalRevenue, calc, weekDates}) {
+  const upd = (w,f,d,v) => {
+    const n = history.map((wk,i)=>{if(i!==w)return wk; const a=[...wk[f]]; a[d]=v; return{...wk,[f]:a};});
+    setHistory(n);
+  };
+  // 表头：有日期就显示"周一 3/11"，没有就只显示"周一"
+  const dayHeader = (w, i) => {
+    if (weekDates && weekDates[w]) {
+      const d = weekDates[w][i];
+      return <div><div>{DAYS[i]}</div><div className="text-xs font-normal text-slate-400">{formatDate(d)}</div></div>;
+    }
+    return DAYS[i];
+  };
+  const weekTitle = (w) => {
+    if (weekDates && weekDates[w]) {
+      return `第${["一","二","三"][w]}周（${formatDate(weekDates[w][0])}~${formatDate(weekDates[w][6])}）`;
+    }
+    return `第${["一","二","三"][w]}周`;
+  };
+  return (
+    <div className="space-y-6">
+      {!weekDates && <div className="rounded-xl border-2 border-amber-400 bg-amber-50 p-3 text-sm text-amber-800">请先到 <strong>② 周系数与工时</strong> 填写本周排班起始日期，日期将自动生成到此处</div>}
+      {/* 正常日预测 — 只需填一行 */}
+      <Card title="正常日营业额预测（周一至周日，三周共用）" color="from-emerald-400 to-teal-500">
+        <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="bg-slate-50/50 text-slate-500">
+          <th className="px-3 py-2 text-left w-28 font-medium">项目</th>
+          {DAYS.map(d=><th key={d} className="px-2 py-2 text-center w-20 font-medium">{d}</th>)}
+        </tr></thead><tbody>
+          <tr><td className="px-3 py-1.5 font-medium text-slate-700">正常日预测</td>
+            {normalRevenue.map((v,i)=><td key={i} className="px-1 py-1"><input type="number" value={v} onChange={e=>{const n=[...normalRevenue];n[i]=parseFloat(e.target.value)||0;setNormalRevenue(n);}} className="w-full px-1 py-1 text-right text-sm border border-teal-300 rounded bg-teal-50 focus:outline-none focus:ring-1 focus:ring-teal-400"/></td>)}
+          </tr>
+        </tbody></table></div>
+      </Card>
+      {/* 前三周数据表 */}
+      {history.map((wk,w) => (
+        <Card key={w} title={weekTitle(w)}>
+          <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="bg-slate-50/50 text-slate-500">
+            <th className="px-3 py-2 text-left w-28 font-medium">项目</th>
+            {DAYS.map((d,i)=><th key={d} className="px-2 py-2 text-center w-20 font-medium">{dayHeader(w,i)}</th>)}
+            <th className="px-2 py-2 text-center w-20 font-medium bg-amber-50">合计</th>
+          </tr></thead><tbody className="divide-y divide-slate-100">
+            {[["营业额","revenue"],["实际总工时","hours"]].map(([lbl,fld])=>(
+              <tr key={fld}><td className="px-3 py-1.5 font-medium text-slate-700">{lbl}</td>
+                {wk[fld].map((v,i)=><td key={i} className="px-1 py-1"><input type="number" step={fld==="hours"?"0.5":"1"} value={v} onChange={e=>upd(w,fld,i,fld==="hours"?roundHalf(parseFloat(e.target.value)||0):(parseFloat(e.target.value)||0))} className="w-full px-1 py-1 text-right text-sm border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-amber-400"/></td>)}
+                <td className="px-2 py-1.5 text-center font-mono font-bold bg-amber-50">{fld==="hours"?roundHalf(wk[fld].reduce((a,b)=>a+b,0)).toFixed(1):Math.round(wk[fld].reduce((a,b)=>a+b,0))}</td>
+              </tr>
+            ))}
+            <tr className="bg-slate-50"><td className="px-3 py-1.5 font-medium text-slate-600">人时营业额</td>
+              {calc.weekSPH[w].map((v,i)=><td key={i} className="px-2 py-1.5 text-center font-mono text-sm">{Math.round(v)}</td>)}
+              <td className="bg-amber-50 text-center font-mono font-bold text-sm">{Math.round(calc.weekSPH[w].reduce((a,b)=>a+b,0)/7)}</td>
+            </tr>
+            <tr><td className="px-3 py-1.5 font-medium text-slate-600">波动率</td>
+              {wk.revenue.map((r,i)=>{const rate=normalRevenue[i]>0?((r-normalRevenue[i])/normalRevenue[i]*100):0; return <td key={i} className={`px-2 py-1.5 text-center font-mono text-xs ${Math.abs(rate)>20?"text-red-600 font-bold":"text-slate-500"}`}>{rate>=0?"+":""}{Math.round(rate)}%</td>;})}
+              <td className="bg-amber-50"></td>
+            </tr>
+            <tr><td className="px-3 py-1.5 font-medium text-slate-600">异常检测</td>
+              {calc.anomalyFlags[w].map((f,i)=><td key={i} className="px-2 py-1.5 text-center">{f?<Badge color="red">异常</Badge>:<Badge color="green">正常</Badge>}</td>)}
+              <td className="bg-amber-50"></td>
+            </tr>
+            <tr className="bg-amber-50"><td className="px-3 py-1.5 font-medium text-amber-800">修正人时营业额</td>
+              {calc.finalSPH[w].map((v,i)=><td key={i} className={`px-2 py-1.5 text-center font-mono text-sm ${calc.anomalyFlags[w][i]?"text-red-600 font-bold":""}`}>{Math.round(v)}</td>)}
+              <td className="bg-amber-50"></td>
+            </tr>
+          </tbody></table></div>
+        </Card>
+      ))}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <Stat label="前三周平均人时营业额" value={Math.round(calc.avgSPH)} unit="元/h"/>
+        <Stat label="目标调整幅度" value={`+${calc.adjustment}`} unit="元/h" sub={`区间:${calc.avgSPH<130?"<130":calc.avgSPH<180?"130~180":calc.avgSPH<200?"180~200":"≥200"}`}/>
+        <Stat label="本周人时营业额目标" value={Math.round(calc.targetSPH)} unit="元/h" hl/>
+        <Stat label="工作日/周末替换值" value={`${Math.round(calc.wdReplace)} / ${Math.round(calc.weReplace)}`}/>
+      </div>
+    </div>
+  );
+}
+
+function Tab2({coefficients, setCoefficients, forecast, setForecast, calc, recalcCoeffs, fullTimeHours, setFullTimeHours, hourlyCost, setHourlyCost, weekStartDate, setWeekStartDate, weekDates}) {
+  const cAvg = coefficients.reduce((a,b)=>a+b,0)/7;
+  const ok = Math.abs(cAvg-1.0)<0.005;
+  const targetCostRate = calc.targetSPH > 0 ? hourlyCost / calc.targetSPH : 0;
+  const targetEfficiency = fullTimeHours * calc.targetSPH;
+  // 本周日期表头
+  const curWeekHeader = (i) => {
+    if (weekDates && weekDates[3]) {
+      return <div><div>{DAYS[i]}</div><div className="text-xs font-normal text-slate-400">{formatDate(weekDates[3][i])}</div></div>;
+    }
+    return DAYS[i];
+  };
+  return (
+    <div className="space-y-6">
+      {/* 排班周期设置 */}
+      <div className="bg-white rounded-2xl shadow-md p-4 ring-1 ring-violet-200">
+        <div className="flex items-center gap-4 flex-wrap">
+          <div>
+            <div className="text-xs text-slate-500 mb-1">本周排班起始日期（填任意一天，自动定位周一）</div>
+            <input type="date" value={weekStartDate} onChange={e=>setWeekStartDate(e.target.value)}
+              className="px-3 py-1.5 text-sm font-bold border border-blue-400 rounded-lg bg-blue-50 text-blue-800 focus:outline-none focus:ring-1 focus:ring-blue-400"/>
+          </div>
+          {weekDates && <div className="text-sm text-slate-700">
+            <span className="text-slate-500">本周：</span>
+            <strong>{formatDate(weekDates[3][0])}（{DAYS[0]}）~ {formatDate(weekDates[3][6])}（{DAYS[6]}）</strong>
+          </div>}
+          {!weekStartDate && <div className="text-xs text-amber-600 font-medium">← 请先设置日期，历史数据和排班表将自动关联</div>}
+        </div>
+      </div>
+      {/* 顶部指标栏 */}
+      <div className="bg-white rounded-2xl shadow-md p-5">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div>
+            <div className="text-xs text-slate-500 mb-1">全职正常出勤工时</div>
+            <input type="number" value={fullTimeHours} onChange={e=>setFullTimeHours(parseFloat(e.target.value)||0)}
+              className="w-full px-2 py-1.5 text-lg font-bold border border-blue-300 rounded-lg bg-blue-50 text-blue-800 focus:outline-none focus:ring-1 focus:ring-blue-400"/>
+            <div className="text-xs text-slate-400 mt-0.5">小时/月</div>
+          </div>
+          <div>
+            <div className="text-xs text-slate-500 mb-1">每小时人力成本</div>
+            <input type="number" value={hourlyCost} onChange={e=>setHourlyCost(parseFloat(e.target.value)||0)}
+              className="w-full px-2 py-1.5 text-lg font-bold border border-blue-300 rounded-lg bg-blue-50 text-blue-800 focus:outline-none focus:ring-1 focus:ring-blue-400"/>
+            <div className="text-xs text-slate-400 mt-0.5">元/小时</div>
+          </div>
+          <div>
+            <div className="text-xs text-slate-500 mb-1">本周目标人力成本率</div>
+            <div className="px-2 py-1.5 text-lg font-bold text-amber-700 bg-amber-50 border border-amber-300 rounded-lg">{Math.round(targetCostRate*100)}%</div>
+            <div className="text-xs text-slate-400 mt-0.5">= 每小时人力成本 ÷ 目标({Math.round(calc.targetSPH)})</div>
+          </div>
+          <div>
+            <div className="text-xs text-slate-500 mb-1">本周目标人效</div>
+            <div className="px-2 py-1.5 text-lg font-bold text-amber-700 bg-amber-50 border border-amber-300 rounded-lg">{Math.round(targetEfficiency).toLocaleString()}</div>
+            <div className="text-xs text-slate-400 mt-0.5">= 出勤工时({fullTimeHours}) × 目标({Math.round(calc.targetSPH)})</div>
+          </div>
+        </div>
+      </div>
+      {/* 闭环状态 */}
+      <div className={`rounded-xl border-2 p-4 flex items-center justify-between ${ok?"border-emerald-400 bg-emerald-50":"border-red-400 bg-red-50"}`}>
+        <div>
+          <div className={`text-sm font-bold ${ok?"text-emerald-700":"text-red-700"}`}>{ok?"✓ 闭环校验通过 — 标准平均 = 目标":"✗ 闭环未达成 — 请调整周系数"}</div>
+          <div className="text-xs text-slate-500 mt-0.5">系数平均 = {Math.round(cAvg*100)}%（需100%）| 标准平均 = {Math.round(calc.avgStd)} | 目标 = {Math.round(calc.targetSPH)}</div>
+        </div>
+        <button onClick={recalcCoeffs} className="px-4 py-2 bg-gradient-to-r from-violet-500 to-indigo-500 text-white text-xs font-bold rounded-xl hover:shadow-lg transition-all shrink-0 ml-3">智能计算周系数</button>
+      </div>
+      <Card title="前三周各日平均人时营业额（周系数参考依据）" color="from-sky-400 to-blue-500">
+        <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="bg-slate-50/50 text-slate-500">
+          <th className="px-3 py-2 text-left w-28 font-medium">项目</th>
+          {DAYS.map(d=><th key={d} className="px-2 py-2 text-center font-medium">{d}</th>)}
+          <th className="px-2 py-2 text-center font-medium bg-amber-50">平均</th>
+        </tr></thead><tbody className="divide-y divide-slate-100">
+          <tr><td className="px-3 py-2 font-medium text-slate-700">日均营业额</td>
+            {calc.dayAvgRev.map((v,i)=><td key={i} className="px-2 py-2 text-center font-mono">{Math.round(v)}</td>)}
+            <td className="px-2 py-2 text-center font-mono bg-amber-50 font-bold">{Math.round(calc.dayAvgRev.reduce((a,b)=>a+b,0))}</td>
+          </tr>
+          <tr><td className="px-3 py-2 font-medium text-slate-700">日均工时</td>
+            {calc.dayAvgHrs.map((v,i)=><td key={i} className="px-2 py-2 text-center font-mono">{roundHalf(v).toFixed(1)}</td>)}
+            <td className="px-2 py-2 text-center font-mono bg-amber-50 font-bold">{roundHalf(calc.dayAvgHrs.reduce((a,b)=>a+b,0)).toFixed(1)}</td>
+          </tr>
+          <tr><td className="px-3 py-2 font-medium text-slate-700">日均人时营业额</td>
+            {calc.dayAvgSPH.map((v,i)=><td key={i} className="px-2 py-2 text-center font-mono">{Math.round(v)}</td>)}
+            <td className="px-2 py-2 text-center font-mono bg-amber-50 font-bold">{Math.round(calc.avgSPH)}</td>
+          </tr>
+          <tr className="bg-slate-50"><td className="px-3 py-2 font-medium text-slate-700">历史周系数</td>
+            {calc.dayAvgSPH.map((v,i)=>{const pct=Math.round(v/calc.avgSPH*100);return <td key={i} className={`px-2 py-2 text-center font-mono ${pct<90||pct>110?"text-red-600 font-bold":"text-slate-500"}`}>{pct}%</td>;})}
+            <td className="px-2 py-2 text-center font-mono bg-amber-50">100%</td>
+          </tr>
+        </tbody></table></div>
+      </Card>
+      <Card title={`本周排班计算（目标: ${Math.round(calc.targetSPH)} 元/h）`} color="from-amber-400 to-orange-400">
+        <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="bg-slate-50/50 text-slate-500">
+          <th className="px-3 py-2 text-left w-28 font-medium">项目</th>
+          {DAYS.map((d,i)=><th key={d} className="px-2 py-2 text-center font-medium">{curWeekHeader(i)}</th>)}
+          <th className="px-2 py-2 text-center font-medium bg-amber-50">合计/均</th>
+        </tr></thead><tbody className="divide-y divide-slate-100">
+          <tr><td className="px-3 py-2 font-medium text-blue-700">● 预估营业额</td>
+            {forecast.map((v,i)=><td key={i} className="px-1 py-1"><input type="number" value={v} onChange={e=>{const n=[...forecast];n[i]=parseFloat(e.target.value)||0;setForecast(n);}} className="w-full px-1 py-1 text-right text-sm border border-blue-300 rounded bg-blue-50 text-blue-800 focus:outline-none focus:ring-1 focus:ring-blue-400"/></td>)}
+            <td className="px-2 py-2 text-center font-mono bg-amber-50 font-bold">{forecast.reduce((a,b)=>a+b,0).toLocaleString()}</td>
+          </tr>
+          <tr><td className="px-3 py-2 font-medium text-blue-700">● 周系数(%)</td>
+            {coefficients.map((v,i)=>{const pct=Math.round(v*100);const outRange=pct<90||pct>110;return <td key={i} className="px-1 py-1"><input type="number" step="1" value={pct} onChange={e=>{const n=[...coefficients];n[i]=(parseFloat(e.target.value)||0)/100;setCoefficients(n);}} className={`w-full px-1 py-1 text-center text-sm border rounded font-mono focus:outline-none focus:ring-1 focus:ring-blue-400 ${outRange?"border-red-400 bg-red-50 text-red-600 font-bold":"border-blue-300 bg-blue-50 text-blue-800"}`}/></td>;})}
+            <td className={`px-2 py-2 text-center font-mono font-bold ${ok?"text-emerald-600 bg-emerald-50":"text-red-600 bg-red-50"}`}>{Math.round(cAvg*100)}%</td>
+          </tr>
+          <tr className="bg-amber-50"><td className="px-3 py-2 font-medium text-amber-800">人时营业额标准</td>
+            {calc.dailyStd.map((v,i)=><td key={i} className="px-2 py-2 text-center font-mono font-bold text-amber-800">{Math.round(v)}</td>)}
+            <td className="px-2 py-2 text-center font-mono font-bold text-amber-800 bg-amber-100">{Math.round(calc.avgStd)}</td>
+          </tr>
+          <tr className="bg-emerald-50"><td className="px-3 py-2 font-medium text-emerald-800">可排班工时</td>
+            {calc.availHrs.map((v,i)=><td key={i} className="px-2 py-2 text-center font-mono font-bold text-emerald-700">{v.toFixed(1)}</td>)}
+            <td className="px-2 py-2 text-center font-mono font-bold text-emerald-800 bg-emerald-100">{calc.totalHrs.toFixed(1)}</td>
+          </tr>
+        </tbody></table></div>
+      </Card>
+      <div className="bg-slate-50 rounded-xl border border-slate-200 p-4 text-xs text-slate-500 space-y-1">
+        <div className="font-bold text-slate-700">公式链路</div>
+        <div>① 人时营业额标准 = 本周目标({Math.round(calc.targetSPH)}) × 当日周系数</div>
+        <div>② 可排班工时 = 预估营业额 ÷ 当日人时营业额标准</div>
+        <div>③ 闭环校验：7天标准平均({Math.round(calc.avgStd)}) {ok?"=":"≠"} 目标({Math.round(calc.targetSPH)}) {ok?"✓":"✗"}</div>
+        <div className="font-bold text-slate-700 mt-2">智能周系数算法</div>
+        <div>① 预估最低营业额 → 匹配最近日均营业额 → 历史系数+5%</div>
+        <div>② 预估最高营业额 → 匹配最近日均营业额 → 历史系数-5%</div>
+        <div>③ 剩余5天按营业额高低线性分配 → 归一化确保平均=100%</div>
+        <div>④ 超出90%~110%范围的系数标红提醒</div>
+      </div>
+    </div>
+  );
+}
+
+// ===== 间接工时默认数据 =====
+const DEFAULT_INDIRECT = [
+  { id:1, category:"开收档", station:"迎宾", task:"开市", hours:[30,30,30,30,30,30,30] },
+  { id:2, category:"开收档", station:"迎宾", task:"打烊", hours:[30,30,30,30,30,30,30] },
+  { id:3, category:"开收档", station:"收银", task:"开市", hours:[30,30,30,30,30,30,30] },
+  { id:4, category:"开收档", station:"收银", task:"打烊", hours:[60,60,60,60,60,60,60] },
+  { id:5, category:"开收档", station:"服务", task:"开市", hours:[60,60,60,60,60,60,60] },
+  { id:6, category:"开收档", station:"服务", task:"打烊", hours:[180,180,180,180,360,360,360] },
+  { id:7, category:"开收档", station:"传菜", task:"开市", hours:[60,60,60,60,60,60,60] },
+  { id:8, category:"开收档", station:"传菜", task:"打烊", hours:[180,180,180,180,180,180,180] },
+  { id:9, category:"开收档", station:"水吧", task:"开市", hours:[30,30,30,30,30,30,30] },
+  { id:10, category:"开收档", station:"水吧", task:"打烊", hours:[60,60,60,60,60,60,60] },
+  { id:11, category:"周清", station:"周清", task:"沙发、台面、排水沟", hours:[180,0,0,0,0,0,0] },
+  { id:12, category:"周清", station:"周清", task:"工作柜、工作架", hours:[0,180,0,0,0,0,0] },
+  { id:13, category:"周清", station:"周清", task:"更衣室、库房", hours:[0,0,180,0,0,0,0] },
+  { id:14, category:"周清", station:"周清", task:"竹编筐、水杯浸泡", hours:[0,0,0,180,0,0,0] },
+  { id:15, category:"周清", station:"周清", task:"不锈钢器皿、电磁炉", hours:[0,0,0,0,180,0,0] },
+  { id:16, category:"周清", station:"周清", task:"冰箱、制冰机", hours:[0,0,0,0,0,0,180] },
+  { id:17, category:"培训", station:"培训", task:"周五集中培训日", hours:[0,0,0,0,600,0,0] },
+  { id:18, category:"培训", station:"培训", task:"新人入职培训", hours:[180,180,180,180,180,180,180] },
+  { id:19, category:"培训", station:"培训", task:"训练员带训", hours:[180,180,180,180,180,180,180] },
+  { id:20, category:"培训", station:"培训", task:"店铺管理组会议", hours:[0,0,0,0,0,0,360] },
+  { id:21, category:"行政", station:"行政", task:"订验货", hours:[90,90,90,90,90,90,90] },
+  { id:22, category:"行政", station:"行政", task:"送公司资料检查", hours:[120,0,0,0,0,0,0] },
+  { id:23, category:"行政", station:"行政", task:"排班", hours:[0,0,0,0,240,0,0] },
+  { id:24, category:"行政", station:"行政", task:"经营周报", hours:[0,0,0,0,0,0,60] },
+];
+
+const CATEGORIES = ["开收档","周清","培训","行政"];
+const CAT_COLORS = {"开收档":"from-slate-400 to-slate-500","周清":"from-cyan-400 to-teal-400","培训":"from-indigo-400 to-blue-500","行政":"from-pink-400 to-rose-500"};
+
+function TabIndirect({indirectHours, setIndirectHours}) {
+  let nextId = indirectHours.length > 0 ? Math.max(...indirectHours.map(r=>r.id)) + 1 : 1;
+
+  const addRow = (category) => {
+    setIndirectHours([...indirectHours, {
+      id: nextId, category, station: category==="开收档"?"":"", task:"", hours:[0,0,0,0,0,0,0]
+    }]);
+  };
+
+  const delRow = (id) => {
+    setIndirectHours(indirectHours.filter(r=>r.id!==id));
+  };
+
+  const updField = (id, field, val) => {
+    setIndirectHours(indirectHours.map(r=>r.id===id?{...r,[field]:val}:r));
+  };
+
+  const updHour = (id, day, val) => {
+    setIndirectHours(indirectHours.map(r=>{
+      if(r.id!==id) return r;
+      const h=[...r.hours]; h[day]=val; return {...r,hours:h};
+    }));
+  };
+
+  // 每天总计
+  const dailyTotal = DAYS.map((_,i) => indirectHours.reduce((s,r)=>s+r.hours[i],0));
+  const weekTotal = dailyTotal.reduce((a,b)=>a+b,0);
+
+  return (
+    <div className="space-y-6">
+      {/* 说明 */}
+      <div className="bg-white/60 backdrop-blur-sm rounded-2xl shadow-sm p-4 text-xs text-slate-500">
+        <strong>填写说明：</strong>以分钟为单位填写 | 点击各分类"+ 新增"按钮添加项目 | 点击行尾"×"删除
+      </div>
+
+      {/* 按分类分组显示 */}
+      {CATEGORIES.map(cat => {
+        const rows = indirectHours.filter(r=>r.category===cat);
+        const catDaily = DAYS.map((_,i) => rows.reduce((s,r)=>s+r.hours[i],0));
+        const catTotal = catDaily.reduce((a,b)=>a+b,0);
+        return (
+          <Card key={cat} title={cat} color={CAT_COLORS[cat]||"from-slate-400 to-slate-500"}>
+            <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="bg-slate-50/50 text-slate-500">
+              <th className="px-2 py-2 text-left w-16 font-medium">岗位</th>
+              <th className="px-2 py-2 text-left w-32 font-medium">作业内容</th>
+              {DAYS.map(d=><th key={d} className="px-2 py-2 text-center w-16 font-medium">{d}</th>)}
+              <th className="px-2 py-2 text-center w-14 font-medium bg-amber-50">小计</th>
+              <th className="px-2 py-2 w-8"></th>
+            </tr></thead><tbody className="divide-y divide-slate-100">
+              {rows.map(r=>(
+                <tr key={r.id} className="hover:bg-slate-50">
+                  <td className="px-1 py-1"><input value={r.station} onChange={e=>updField(r.id,"station",e.target.value)} className="w-full px-1 py-1 text-xs border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-400"/></td>
+                  <td className="px-1 py-1"><input value={r.task} onChange={e=>updField(r.id,"task",e.target.value)} className="w-full px-1 py-1 text-xs border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-400"/></td>
+                  {r.hours.map((h,i)=>(
+                    <td key={i} className="px-1 py-1"><input type="number" step="5" value={h} onChange={e=>updHour(r.id,i,parseFloat(e.target.value)||0)} className="w-full px-1 py-1 text-center text-xs border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-amber-400 font-mono"/></td>
+                  ))}
+                  <td className="px-2 py-1 text-center font-mono font-bold text-xs bg-amber-50">{r.hours.reduce((a,b)=>a+b,0)}</td>
+                  <td className="px-1 py-1 text-center"><button onClick={()=>delRow(r.id)} className="text-red-400 hover:text-red-600 text-sm font-bold">×</button></td>
+                </tr>
+              ))}
+              {/* 分类小计 */}
+              <tr className="bg-slate-100 font-bold text-xs">
+                <td colSpan={2} className="px-2 py-1.5 text-slate-600">{cat} 小计</td>
+                {catDaily.map((v,i)=><td key={i} className="px-2 py-1.5 text-center font-mono">{v}</td>)}
+                <td className="px-2 py-1.5 text-center font-mono bg-amber-100">{catTotal}</td>
+                <td></td>
+              </tr>
+            </tbody></table></div>
+            <div className="px-4 py-2 border-t border-slate-100">
+              <button onClick={()=>addRow(cat)} className="text-xs text-blue-600 hover:text-blue-800 font-medium">+ 新增{cat}项目</button>
+            </div>
+          </Card>
+        );
+      })}
+
+      {/* 总计 */}
+      <div className="bg-white rounded-2xl shadow-md overflow-hidden">
+        <div className="overflow-x-auto"><table className="w-full text-sm"><tbody>
+          <tr className="bg-gradient-to-r from-amber-50 to-orange-50 font-bold">
+            <td className="px-3 py-2.5 text-amber-800 w-48">间接工时合计（分钟）</td>
+            {dailyTotal.map((v,i)=><td key={i} className="px-2 py-2.5 text-center font-mono text-amber-800 w-16">{v}</td>)}
+            <td className="px-2 py-2.5 text-center font-mono text-amber-900 bg-amber-200 w-14">{weekTotal}</td>
+            <td className="w-8"></td>
+          </tr>
+          <tr className="bg-amber-50">
+            <td className="px-3 py-1.5 text-amber-700 text-xs w-48">换算小时</td>
+            {dailyTotal.map((v,i)=><td key={i} className="px-2 py-1.5 text-center font-mono text-amber-700 text-xs w-16">{roundHalf(v/60).toFixed(1)}</td>)}
+            <td className="px-2 py-1.5 text-center font-mono text-amber-800 text-xs bg-amber-100 w-14">{roundHalf(weekTotal/60).toFixed(1)}</td>
+            <td className="w-8"></td>
+          </tr>
+        </tbody></table></div>
+      </div>
+    </div>
+  );
+}
+
+function Tab3({employees, setEmployees}) {
+  const tc={干部:"red",训练员:"blue",全职:"green",兼职:"amber"};
+  const TYPES = ["干部","训练员","全职","兼职"];
+  const typeColor = (t) => tc[t]?"bg-"+tc[t]+"-50 border-"+tc[t]+"-300 text-"+tc[t]+"-700":"bg-slate-50 border-slate-300 text-slate-700";
+
+  const addEmployee = () => {
+    const nextId = employees.length > 0 ? Math.max(...employees.map(e=>e.id)) + 1 : 1;
+    setEmployees([...employees, {
+      id: nextId, name:"", type:"全职", hireDate:"", hireDateUnknown:false,
+      availability:["全天","全天","全天","全天","全天","休","全天"]
+    }]);
+  };
+
+  const delEmployee = (id) => setEmployees(employees.filter(e=>e.id!==id));
+
+  const updField = (idx, field, val) => {
+    const next = employees.map((e,i)=>{
+      if(i!==idx) return e;
+      const updated = {...e,[field]:val};
+      // 切换为兼职时，全天/休上/休下改成空让用户填时间段，休保留
+      if(field==="type" && val==="兼职") {
+        updated.availability = e.availability.map(av=>av==="休"?"休":"");
+      }
+      // 从兼职切换为其他类型，非"休"的都改回全天
+      if(field==="type" && val!=="兼职" && e.type==="兼职") {
+        updated.availability = e.availability.map(av=>av==="休"?"休":"全天");
+      }
+      return updated;
+    });
+    setEmployees(next);
+  };
+
+  return (
+    <div className="space-y-4">
+      <Card title={`员工给班信息表（${employees.length}人）`} color="from-fuchsia-400 to-purple-500">
+        <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="bg-slate-50/50 text-slate-500">
+          <th className="px-2 py-2 text-left w-8 font-medium">#</th>
+          <th className="px-2 py-2 text-left w-20 font-medium">姓名</th>
+          <th className="px-2 py-2 text-left w-20 font-medium">类型</th>
+          <th className="px-2 py-2 text-left w-28 font-medium">入职时间</th>
+          {DAYS.map(d=><th key={d} className="px-2 py-2 text-center w-24 font-medium">{d}</th>)}
+          <th className="px-2 py-2 w-8"></th>
+        </tr></thead><tbody className="divide-y divide-slate-100">
+          {employees.map((e,idx)=>(
+            <tr key={e.id} className="hover:bg-slate-50">
+              <td className="px-2 py-1 text-slate-400 text-xs">{idx+1}</td>
+              <td className="px-1 py-1"><input value={e.name} onChange={ev=>updField(idx,"name",ev.target.value)}
+                className="w-full px-1 py-1 text-xs border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-violet-400" placeholder="姓名"/></td>
+              <td className="px-1 py-1">
+                <input list={"type-list-"+e.id} value={e.type} onChange={ev=>updField(idx,"type",ev.target.value)}
+                  className={`w-full px-1 py-1 text-xs border rounded focus:outline-none focus:ring-1 focus:ring-violet-400 font-medium
+                    ${e.type==="干部"?"bg-red-50 border-red-300 text-red-700":e.type==="训练员"?"bg-sky-50 border-sky-300 text-sky-700":e.type==="全职"?"bg-emerald-50 border-emerald-300 text-emerald-700":e.type==="兼职"?"bg-amber-50 border-amber-300 text-amber-700":"bg-slate-50 border-slate-300 text-slate-700"}`}
+                  placeholder="输入或选择"/>
+                <datalist id={"type-list-"+e.id}>{TYPES.map(t=><option key={t} value={t}/>)}</datalist>
+              </td>
+              <td className="px-1 py-1">
+                <div className="flex items-center gap-1">
+                  {e.hireDateUnknown ? (
+                    <span className="px-1.5 py-1 text-xs text-slate-400 bg-slate-100 border border-slate-300 rounded w-full text-center">不详</span>
+                  ) : (
+                    <input type="date" value={e.hireDate} onChange={ev=>updField(idx,"hireDate",ev.target.value)}
+                      className="w-full px-1 py-1 text-xs border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-violet-400"/>
+                  )}
+                  <button onClick={()=>{const next=employees.map((em,i)=>i===idx?{...em,hireDateUnknown:!em.hireDateUnknown,hireDate:em.hireDateUnknown?em.hireDate:""}:em);setEmployees(next);}}
+                    className={`shrink-0 px-1.5 py-1 text-xs rounded border ${e.hireDateUnknown?"bg-amber-100 border-amber-400 text-amber-700":"bg-slate-50 border-slate-300 text-slate-400 hover:bg-slate-100"}`}
+                    title="切换不详">?</button>
+                </div>
+              </td>
+              {e.availability.map((av,i)=>(
+                <td key={i} className="px-1 py-1">
+                  {e.type==="兼职" ? (
+                    <input value={av} onChange={ev=>{const n=employees.map((em,ei)=>{if(ei!==idx)return em; const a=[...em.availability];a[i]=ev.target.value;return{...em,availability:a};});setEmployees(n);}}
+                      placeholder="如9-13"
+                      className={`w-full px-1 py-1 text-center text-xs border rounded focus:outline-none focus:ring-1 focus:ring-violet-400 ${av==="休"?"bg-slate-100 border-slate-300 text-slate-400":av===""?"bg-white border-slate-300 text-slate-400":"bg-sky-50 border-sky-300 text-sky-700"}`}/>
+                  ) : (
+                    <select value={av} onChange={ev=>{const n=employees.map((em,ei)=>{if(ei!==idx)return em; const a=[...em.availability];a[i]=ev.target.value;return{...em,availability:a};});setEmployees(n);}}
+                      className={`w-full px-1 py-1 text-center text-xs border rounded focus:outline-none focus:ring-1 focus:ring-violet-400 ${av==="休"||av==="休上"||av==="休下"?"bg-slate-100 border-slate-300 text-slate-400":"bg-emerald-50 border-emerald-300 text-emerald-700"}`}>
+                      <option value="全天">全天</option>
+                      <option value="休">休</option>
+                      <option value="休上">休上</option>
+                      <option value="休下">休下</option>
+                    </select>
+                  )}
+                </td>
+              ))}
+              <td className="px-1 py-1 text-center"><button onClick={()=>delEmployee(e.id)} className="text-red-400 hover:text-red-600 text-sm font-bold">×</button></td>
+            </tr>
+          ))}
+        </tbody></table></div>
+        <div className="px-4 py-2.5 border-t border-slate-100">
+          <button onClick={addEmployee} className="text-xs text-blue-600 hover:text-blue-800 font-medium">+ 新增员工</button>
+        </div>
+      </Card>
+      <div className="bg-white/60 backdrop-blur-sm rounded-2xl shadow-sm p-4 text-xs text-slate-500">
+        <strong>填写说明：</strong>非兼职选择：全天/休/休上（休上午）/休下（休下午）| 兼职填时间段如"9-13"代表9:00-13:00，也支持"9:30-14:00" | 类型可自定义输入 | 入职不详点"?"
+      </div>
+    </div>
+  );
+}
+
+// 默认岗位代码
+const DEFAULT_POS_CODES = ["迎","服","传","洗","机","区","值","营","开","烊","清","周","训","会","政","货","盘"];
+const POS_COLORS = {迎:"#ef4444",服:"#3b82f6",传:"#f59e0b",洗:"#6b7280",机:"#8b5cf6",区:"#10b981",值:"#ec4899",营:"#14b8a6",开:"#84cc16",烊:"#a855f7",清:"#06b6d4",周:"#0ea5e9",训:"#f97316",会:"#64748b",政:"#e11d48",货:"#7c3aed",盘:"#059669"};
+
+// 生成时间轴 9:00~24:00 = 30个半小时格
+function genTimeSlots() {
+  const slots = [];
+  for (let h = 7; h < 24; h++) {
+    slots.push({h, m:0, label:`${h}:00`});
+    slots.push({h, m:30, label:`${h}:30`});
+  }
+  // 次日 0:00~1:30
+  for (let h = 0; h < 2; h++) {
+    slots.push({h:h+24, m:0, label:`${h}:00`});
+    slots.push({h:h+24, m:30, label:`${h}:30`});
+  }
+  return slots;
+}
+const TIME_SLOTS = genTimeSlots();
+
+function Tab4({employees, calc, forecast, schedule, setSchedule, storeName, posCodes, setPosCodes, weekDates, hourlyCost, selectedEmps, setSelectedEmps}) {
+  const [dayIdx, setDayIdx] = useState(0);
+  const dayForecast = forecast[dayIdx];
+  const dayStd = calc.dailyStd[dayIdx];
+  const dayAvailHrs = calc.availHrs[dayIdx];
+
+  const dayDate = weekDates && weekDates[3] ? weekDates[3][dayIdx] : null;
+  const dateStr = dayDate ? `${dayDate.getFullYear()}年${dayDate.getMonth()+1}月${dayDate.getDate()}日 ${DAYS[dayIdx]} 排班表` : "请先在②设置日期";
+
+  const [newCode, setNewCode] = useState("");
+  const addCode = () => { if(newCode && !posCodes.includes(newCode)) { setPosCodes([...posCodes, newCode]); setNewCode(""); }};
+  const delCode = (c) => setPosCodes(posCodes.filter(x=>x!==c));
+
+  const [activeTool, setActiveTool] = useState("");
+  const isDragging = useRef(false);
+  const dragEmpId = useRef(null);
+  const [showPicker, setShowPicker] = useState(false);
+  const [clipboard, setClipboard] = useState(null); // {schedule, emps, fromDay}
+
+  const copyDay = () => {
+    setClipboard({
+      schedule: JSON.parse(JSON.stringify(daySchedule)),
+      emps: [...daySelected],
+      fromDay: dayIdx
+    });
+  };
+
+  const pasteDay = () => {
+    if (!clipboard) return;
+    setSchedule(prev => ({ ...prev, [dayIdx]: JSON.parse(JSON.stringify(clipboard.schedule)) }));
+    setSelectedEmps(prev => ({ ...prev, [dayIdx]: [...clipboard.emps] }));
+  };
+
+  const pasteDayScheduleOnly = () => {
+    if (!clipboard) return;
+    setSchedule(prev => ({ ...prev, [dayIdx]: JSON.parse(JSON.stringify(clipboard.schedule)) }));
+  };
+
+  // 当天选中的员工ID列表
+  const daySelected = selectedEmps[dayIdx] || [];
+  const dayEmps = employees.filter(e => daySelected.includes(e.id));
+
+  const toggleEmp = (empId) => {
+    setSelectedEmps(prev => {
+      const cur = prev[dayIdx] || [];
+      const next = cur.includes(empId) ? cur.filter(id=>id!==empId) : [...cur, empId];
+      return { ...prev, [dayIdx]: next };
+    });
+  };
+
+  const selectAll = () => {
+    setSelectedEmps(prev => ({ ...prev, [dayIdx]: employees.map(e=>e.id) }));
+  };
+
+  const clearAll = () => {
+    setSelectedEmps(prev => ({ ...prev, [dayIdx]: [] }));
+  };
+
+  // schedule结构: { [dayIdx]: { [empId]: { [slotIdx]: code } } }
+  const daySchedule = schedule[dayIdx] || {};
+
+  const getEmpHours = (empId) => {
+    const empSlots = daySchedule[empId] || {};
+    return Object.values(empSlots).filter(v => v && v !== "").length * 0.5;
+  };
+
+  const totalScheduledHrs = dayEmps.reduce((s, e) => s + getEmpHours(e.id), 0);
+
+  const slotCounts = TIME_SLOTS.map((_, si) =>
+    dayEmps.reduce((cnt, e) => {
+      const v = (daySchedule[e.id] || {})[si];
+      return cnt + (v && v !== "" ? 1 : 0);
+    }, 0)
+  );
+
+  const paintCell = (empId, slotIdx) => {
+    setSchedule(prev => ({
+      ...prev,
+      [dayIdx]: { ...(prev[dayIdx]||{}), [empId]: { ...((prev[dayIdx]||{})[empId]||{}), [slotIdx]: activeTool } }
+    }));
+  };
+
+  const canSchedule = (emp, slotIdx) => {
+    const av = emp.availability[dayIdx];
+    if (av === "休") return false;
+    if (av === "全天") return true;
+    const slotH = TIME_SLOTS[slotIdx].h;
+    if (av === "休上") return slotH >= 14;
+    if (av === "休下") return slotH < 14;
+    // 支持简写: "9-13" = 9:00-13:00, 也支持完整 "9:00-13:00" "9：30-14：00"
+    const full = av.match(/(\d+)[：:](\d+)\s*[-–]\s*(\d+)[：:](\d+)/);
+    if (full) {
+      let start = parseInt(full[1])*60+parseInt(full[2]);
+      let end = parseInt(full[3])*60+parseInt(full[4]);
+      if (end <= start) end += 24*60;
+      const slotMin = slotH*60+TIME_SLOTS[slotIdx].m;
+      return slotMin >= start && slotMin < end;
+    }
+    const short = av.match(/^(\d+)\s*[-–]\s*(\d+)$/);
+    if (short) {
+      let start = parseInt(short[1])*60;
+      let end = parseInt(short[2])*60;
+      if (end <= start) end += 24*60;
+      const slotMin = slotH*60+TIME_SLOTS[slotIdx].m;
+      return slotMin >= start && slotMin < end;
+    }
+    return av !== "";
+  };
+
+  const handleMouseDown = (empId, si, emp) => {
+    if (!canSchedule(emp, si)) return;
+    isDragging.current = true;
+    dragEmpId.current = empId;
+    paintCell(empId, si);
+  };
+
+  const handleMouseEnter = (empId, si, emp) => {
+    if (!isDragging.current || dragEmpId.current !== empId) return;
+    if (!canSchedule(emp, si)) return;
+    paintCell(empId, si);
+  };
+
+  const handleMouseUp = () => {
+    isDragging.current = false;
+    dragEmpId.current = null;
+  };
+
+  useEffect(() => {
+    window.addEventListener("mouseup", handleMouseUp);
+    return () => window.removeEventListener("mouseup", handleMouseUp);
+  }, []);
+
+  const hrsDiff = totalScheduledHrs - dayAvailHrs;
+
+  // 排定人时营业额 = 预估营业额 / 排定工时
+  const actualSPH = totalScheduledHrs > 0 ? dayForecast / totalScheduledHrs : 0;
+  const sphGap = actualSPH - dayStd;
+  const hrsDiffRound = roundHalf(hrsDiff);
+  const isOvertime = hrsDiffRound > 0;
+  const overCost = isOvertime ? hrsDiffRound * (hourlyCost || 30) : 0;
+
+  // 全职/兼职工时占比
+  const ftHrs = dayEmps.filter(e=>e.type!=="兼职").reduce((s,e)=>s+getEmpHours(e.id),0);
+  const ptHrs = dayEmps.filter(e=>e.type==="兼职").reduce((s,e)=>s+getEmpHours(e.id),0);
+  const ftPct = totalScheduledHrs > 0 ? Math.round(ftHrs/totalScheduledHrs*100) : 0;
+  const ptPct = totalScheduledHrs > 0 ? Math.round(ptHrs/totalScheduledHrs*100) : 0;
+
+  return (
+    <div className="space-y-3" style={{userSelect:"none"}}>
+      <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-3">
+        <div className="flex items-center justify-between mb-2">
+          <div className="text-sm font-bold text-slate-800">{storeName} · {dateStr}</div>
+        </div>
+        <div className="grid grid-cols-4 md:grid-cols-8 gap-2 text-center">
+          <div className="bg-gradient-to-br from-sky-50 to-blue-50 rounded-2xl shadow-sm px-2 py-1.5">
+            <div className="text-xs text-sky-600 leading-tight">预估营业额</div>
+            <div className="text-base font-bold text-sky-800">{dayForecast.toLocaleString()}</div>
+          </div>
+          <div className="bg-gradient-to-br from-amber-50 to-orange-50 rounded-2xl shadow-sm px-2 py-1.5">
+            <div className="text-xs text-amber-600 leading-tight">人时标准</div>
+            <div className="text-base font-bold text-amber-800">{Math.round(dayStd)}</div>
+          </div>
+          <div className="bg-gradient-to-br from-emerald-50 to-green-50 rounded-2xl shadow-sm px-2 py-1.5">
+            <div className="text-xs text-emerald-600 leading-tight">可排工时</div>
+            <div className="text-base font-bold text-emerald-800">{dayAvailHrs.toFixed(1)}</div>
+          </div>
+          <div className="bg-gradient-to-br from-violet-50 to-purple-50 rounded-2xl shadow-sm px-2 py-1.5">
+            <div className="text-xs text-violet-600 leading-tight">排定工时</div>
+            <div className="text-base font-bold text-violet-800">{totalScheduledHrs.toFixed(1)}</div>
+          </div>
+          <div className={`rounded-2xl shadow-sm px-2 py-1.5 ${isOvertime?"bg-gradient-to-br from-red-50 to-pink-50 ring-1 ring-red-200":"bg-gradient-to-br from-slate-50 to-gray-50"}`}>
+            <div className="text-xs text-slate-600 leading-tight">差异</div>
+            <div className={`text-base font-bold ${isOvertime?"text-red-600":"text-slate-800"}`}>{hrsDiffRound>=0?"+":""}{hrsDiffRound.toFixed(1)}</div>
+          </div>
+          <div className={`rounded-2xl shadow-sm px-2 py-1.5 ${isOvertime && sphGap<0?"bg-gradient-to-br from-red-50 to-pink-50 ring-1 ring-red-200":"bg-gradient-to-br from-slate-50 to-gray-50"}`}>
+            <div className="text-xs text-slate-600 leading-tight">排定人时</div>
+            <div className={`text-base font-bold ${isOvertime && sphGap<0?"text-red-600":"text-emerald-700"}`}>{totalScheduledHrs>0?Math.round(actualSPH):"-"}</div>
+          </div>
+          <div className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-2xl shadow-sm px-2 py-1.5">
+            <div className="text-xs text-blue-600 leading-tight">全职工时</div>
+            <div className="text-base font-bold text-blue-800">{ftHrs.toFixed(1)}</div>
+            <div className="text-xs text-blue-500">{ftPct}%</div>
+          </div>
+          <div className="bg-gradient-to-br from-orange-50 to-amber-50 rounded-2xl shadow-sm px-2 py-1.5">
+            <div className="text-xs text-orange-600 leading-tight">兼职工时</div>
+            <div className="text-base font-bold text-orange-800">{ptHrs.toFixed(1)}</div>
+            <div className="text-xs text-orange-500">{ptPct}%</div>
+          </div>
+        </div>
+      </div>
+
+      {/* 预警面板 */}
+      {totalScheduledHrs > 0 && isOvertime && (
+        <div className="rounded-2xl bg-gradient-to-r from-red-50 to-pink-50 p-4 space-y-2 shadow-md ring-1 ring-red-200">
+          <div className="flex items-center gap-2">
+            <span className="text-red-600 text-lg">⚠️</span>
+            <span className="text-sm font-bold text-red-700">超工时预警</span>
+          </div>
+          <div className="text-xs text-red-800 space-y-1 pl-7">
+            <div>• 排定工时 <strong>{totalScheduledHrs.toFixed(1)}h</strong> 超出可排工时 <strong>{dayAvailHrs.toFixed(1)}h</strong>，多出 <strong>{hrsDiffRound.toFixed(1)}h</strong></div>
+            <div>• 排定人时营业额 = {dayForecast.toLocaleString()} ÷ {totalScheduledHrs.toFixed(1)} = <strong>{Math.round(actualSPH)} 元/h</strong>，低于标准 <strong>{Math.round(dayStd)} 元/h</strong>，缺口 <strong>{Math.round(sphGap)} 元/h</strong></div>
+            <div>• 超出工时预估额外成本 = {hrsDiffRound.toFixed(1)}h × {hourlyCost}元 = <strong>{Math.round(overCost)} 元</strong></div>
+            <div>• 建议：减少 <strong>{hrsDiffRound.toFixed(1)}h</strong> 排定工时，或提升营业额预估至 <strong>{Math.round(totalScheduledHrs * dayStd).toLocaleString()} 元</strong> 以达标</div>
+          </div>
+        </div>
+      )}
+      {totalScheduledHrs > 0 && hrsDiffRound < 0 && (
+        <div className="rounded-2xl bg-gradient-to-r from-emerald-50 to-teal-50 p-4 shadow-md ring-1 ring-emerald-200">
+          <div className="flex items-center gap-2">
+            <span className="text-emerald-600 text-lg">✅</span>
+            <span className="text-sm font-bold text-emerald-700">工时达标</span>
+            <span className="text-xs text-emerald-600 ml-2">排定人时营业额 {Math.round(actualSPH)} 元/h {sphGap>=0?"≥":"<"} 标准 {Math.round(dayStd)} 元/h，节余工时 {Math.abs(hrsDiffRound).toFixed(1)}h</span>
+          </div>
+        </div>
+      )}
+
+      {/* 星期切换 */}
+      <div className="bg-white rounded-2xl shadow-md overflow-hidden">
+        <div className="flex">
+          {DAYS.map((d,i) => {
+            const dDate = weekDates && weekDates[3] ? weekDates[3][i] : null;
+            const dLabel = dDate ? `${dDate.getMonth()+1}/${dDate.getDate()}` : "";
+            const selIds = selectedEmps[i] || [];
+            const dHrs = employees.filter(e=>selIds.includes(e.id)).reduce((s,e) => {
+              const ds = (schedule[i]||{})[e.id] || {};
+              return s + Object.values(ds).filter(v=>v&&v!=="").length * 0.5;
+            }, 0);
+            return (
+              <button key={i} onClick={()=>setDayIdx(i)}
+                className={`flex-1 px-2 py-2 text-center transition border-b-2 ${dayIdx===i
+                  ?"border-violet-500 bg-violet-50 text-violet-800"
+                  :"border-transparent text-slate-500 hover:bg-slate-50 hover:text-slate-700"}`}>
+                <div className="text-xs font-bold">{d}</div>
+                {dLabel && <div className="text-xs text-slate-400">{dLabel}</div>}
+                {dHrs > 0 && <div className="text-xs font-mono mt-0.5" style={{color:dHrs>calc.availHrs[i]?"#dc2626":"#059669"}}>{dHrs.toFixed(1)}h</div>}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 复制粘贴栏 */}
+      <div className="bg-white rounded-xl border border-slate-200 shadow-sm px-4 py-2 flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <button onClick={copyDay}
+            className="px-3 py-1.5 text-xs font-bold rounded-xl bg-gradient-to-r from-blue-50 to-indigo-50 text-blue-700 shadow-sm hover:shadow-md transition-all">
+            📋 复制{DAYS[dayIdx]}班表
+          </button>
+          {clipboard && (
+            <>
+              <button onClick={pasteDay}
+                className="px-3 py-1.5 text-xs font-bold rounded-xl bg-gradient-to-r from-emerald-50 to-teal-50 text-emerald-700 shadow-sm hover:shadow-md transition-all">
+                📌 粘贴到{DAYS[dayIdx]}（班表+人员）
+              </button>
+              <button onClick={pasteDayScheduleOnly}
+                className="px-3 py-1.5 text-xs font-bold rounded-xl bg-gradient-to-r from-amber-50 to-orange-50 text-amber-700 shadow-sm hover:shadow-md transition-all">
+                📌 仅粘贴班表
+              </button>
+            </>
+          )}
+        </div>
+        {clipboard ? (
+          <div className="text-xs text-slate-500">
+            已复制 <strong className="text-blue-600">{DAYS[clipboard.fromDay]}</strong> 的班表（{clipboard.emps.length}人）
+            <button onClick={()=>setClipboard(null)} className="ml-2 text-red-400 hover:text-red-600">清除</button>
+          </div>
+        ) : (
+          <div className="text-xs text-slate-400">先排好一天 → 复制 → 切到其他天粘贴 → 再微调</div>
+        )}
+      </div>
+
+      {/* 员工选择 */}
+      <div className="bg-white rounded-2xl shadow-md overflow-hidden">
+        <div className="px-4 py-2 flex items-center justify-between border-b border-slate-100">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-bold text-slate-700">当日排班员工（{dayEmps.length}/{employees.length}人）</span>
+            <button onClick={()=>setShowPicker(!showPicker)} className="text-xs text-blue-600 hover:text-blue-800 font-medium">{showPicker?"收起":"展开选择"}</button>
+          </div>
+          <div className="flex items-center gap-2">
+            <button onClick={selectAll} className="text-xs text-slate-500 hover:text-blue-600">全选</button>
+            <button onClick={clearAll} className="text-xs text-slate-500 hover:text-red-600">清空</button>
+          </div>
+        </div>
+        {showPicker && (
+          <div className="px-4 py-2.5 flex flex-wrap gap-1.5">
+            {employees.map(emp => {
+              const sel = daySelected.includes(emp.id);
+              const av = emp.availability[dayIdx];
+              const isOff = av === "休";
+              return (
+                <button key={emp.id} onClick={()=>toggleEmp(emp.id)}
+                  className={`px-2 py-1 text-xs rounded-lg border transition flex items-center gap-1
+                    ${sel?"border-blue-400 bg-blue-50 text-blue-800 font-bold shadow-sm":"border-slate-200 bg-slate-50 text-slate-500 hover:border-slate-300"}
+                    ${isOff?"opacity-50":""}`}>
+                  <span className={`w-3 h-3 rounded-sm border flex items-center justify-center text-white ${sel?"bg-blue-500 border-blue-500":"bg-white border-slate-300"}`} style={{fontSize:"8px"}}>{sel?"✓":""}</span>
+                  {emp.name}
+                  <span className={`text-xs ${emp.type==="兼职"?"text-amber-500":"text-emerald-500"}`}>({emp.type})</span>
+                  {isOff && <span className="text-red-400 text-xs">休</span>}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {!showPicker && dayEmps.length > 0 && (
+          <div className="px-4 py-1.5 flex flex-wrap gap-1">
+            {dayEmps.map(e => <span key={e.id} className="text-xs text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded">{e.name}</span>)}
+          </div>
+        )}
+      </div>
+
+      {/* 工具栏 */}
+      <div className="bg-white/90 backdrop-blur-md rounded-2xl shadow-lg px-4 py-3 sticky top-12 z-20 ring-1 ring-violet-100">
+        <div className="flex flex-wrap gap-2 items-center">
+          <span className="text-xs text-slate-600 font-bold mr-1">选择工具：</span>
+          <button onClick={()=>setActiveTool("")}
+            className={`px-2.5 py-1.5 text-xs font-bold rounded-lg border-2 transition ${activeTool===""?"border-slate-800 bg-indigo-600 text-white shadow-md scale-110":"border-slate-300 bg-slate-50 text-slate-500 hover:bg-slate-100"}`}>
+            🧹 擦除
+          </button>
+          {posCodes.map(c=>(
+            <button key={c} onClick={()=>setActiveTool(c)}
+              className={`px-3 py-2 text-xs font-bold rounded-xl transition-all ${activeTool===c?"scale-105 shadow-lg":"hover:scale-105 shadow-sm"}`}
+              style={activeTool===c?{background:POS_COLORS[c]||"#64748b",color:"#fff",borderColor:POS_COLORS[c]||"#64748b"}:{background:(POS_COLORS[c]||"#64748b")+"18",color:POS_COLORS[c]||"#64748b",borderColor:(POS_COLORS[c]||"#64748b")+"55"}}>
+              {c}
+              <span className="ml-1 opacity-40 hover:opacity-100 text-xs" onClick={ev=>{ev.stopPropagation();delCode(c);}}>×</span>
+            </button>
+          ))}
+          <span className="inline-flex items-center gap-1 ml-3 border-l border-slate-200 pl-3">
+            <input value={newCode} onChange={e=>setNewCode(e.target.value)} maxLength={2}
+              className="w-10 px-1 py-1 text-xs border border-slate-300 rounded text-center focus:outline-none focus:ring-1 focus:ring-blue-400" placeholder="新增"
+              onKeyDown={e=>{if(e.key==="Enter")addCode();}}/>
+            <button onClick={addCode} className="text-xs text-blue-600 hover:text-blue-800 font-bold">+</button>
+          </span>
+        </div>
+        <div className="mt-1.5 text-xs text-slate-500">
+          {activeTool ? <>当前：<strong style={{color:POS_COLORS[activeTool]||"#333"}}>{activeTool}</strong> — 按住鼠标在网格上拖拽绘制</> : <>当前：<strong>🧹 擦除</strong> — 拖拽清除</>}
+        </div>
+      </div>
+
+      {/* 排班网格 */}
+      <div className="bg-white rounded-2xl shadow-md overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="text-xs" style={{minWidth:"1200px",borderCollapse:"collapse"}}>
+            <thead>
+              <tr className="bg-gradient-to-r from-violet-500 to-indigo-500 text-white">
+                <th className="px-2 py-1.5 text-left sticky left-0 bg-slate-700 z-10 border border-slate-600" style={{minWidth:"100px"}}>姓名</th>
+                <th className="px-1 py-1.5 text-left sticky left-24 bg-slate-700 z-10 border border-slate-600" style={{minWidth:"80px"}}>给班</th>
+                {TIME_SLOTS.map((s,i)=>(
+                  <th key={i} className={`px-0 py-1.5 text-center border border-slate-600`} style={{minWidth:"26px"}}>
+                    {s.m===0?(s.h>=24?s.h-24:s.h):""}
+                  </th>
+                ))}
+                <th className="px-2 py-1.5 text-center bg-indigo-600 border border-slate-600" style={{minWidth:"44px"}}>工时</th>
+              </tr>
+              <tr className="bg-slate-100 text-slate-400">
+                <td className="sticky left-0 bg-slate-100 z-10 border border-slate-200"></td>
+                <td className="sticky left-24 bg-slate-100 z-10 border border-slate-200"></td>
+                {TIME_SLOTS.map((s,i)=>(
+                  <td key={i} className="text-center border border-slate-200" style={{fontSize:"9px"}}>
+                    {s.m===0?":00":":30"}
+                  </td>
+                ))}
+                <td className="border border-slate-200"></td>
+              </tr>
+              <tr className="bg-amber-50 font-bold">
+                <td colSpan={2} className="px-2 py-1 text-amber-800 sticky left-0 bg-amber-50 z-10 text-xs border border-amber-200">在岗人数</td>
+                {slotCounts.map((c,i)=>(
+                  <td key={i} className={`text-center py-1 border border-amber-200 ${c===0?"text-slate-300":"text-amber-800"}`}>{c}</td>
+                ))}
+                <td className="text-center py-1 bg-amber-100 text-amber-900 border border-amber-200">{dayEmps.length}</td>
+              </tr>
+            </thead>
+            <tbody>
+              {dayEmps.map(emp => {
+                const empHrs = getEmpHours(emp.id);
+                const av = emp.availability[dayIdx];
+                const isOff = av === "休";
+                return (
+                  <tr key={emp.id} className={isOff?"opacity-40":""}>
+                    <td className="px-1.5 py-0.5 sticky left-0 bg-white z-10 border border-slate-200" style={{minWidth:"100px"}}>
+                      <span className="text-slate-400 mr-1">{emp.type}</span><span className="font-bold text-slate-800">{emp.name}</span>
+                    </td>
+                    <td className="px-1 py-0.5 sticky left-24 bg-white z-10 text-xs text-slate-400 truncate border border-slate-200" style={{maxWidth:"80px"}}>{av}</td>
+                    {TIME_SLOTS.map((_, si) => {
+                      const can = !isOff && canSchedule(emp, si);
+                      const val = (daySchedule[emp.id]||{})[si] || "";
+                      const color = POS_COLORS[val] || null;
+                      return (
+                        <td key={si} className="px-0 py-0 border border-slate-200" style={{height:"26px",minWidth:"26px"}}>
+                          {can ? (
+                            <div
+                              onMouseDown={()=>handleMouseDown(emp.id,si,emp)}
+                              onMouseEnter={()=>handleMouseEnter(emp.id,si,emp)}
+                              className="w-full h-full flex items-center justify-center cursor-crosshair"
+                              style={color ? {background:color+"25",borderTop:`2px solid ${color}`,borderBottom:`2px solid ${color}`} : {}}
+                            >
+                              {val && <span className="font-bold" style={{fontSize:"10px",color:color||"#333"}}>{val}</span>}
+                            </div>
+                          ) : (
+                            <div className="w-full h-full bg-slate-100"></div>
+                          )}
+                        </td>
+                      );
+                    })}
+                    <td className={`text-center py-0.5 font-bold border border-slate-200 ${empHrs>0?"text-slate-800 bg-emerald-50":"text-slate-300"}`}>{empHrs>0?empHrs.toFixed(1):"-"}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* 周汇总闭环校验 */}
+      {(() => {
+        const weekData = DAYS.map((d,i) => {
+          const ds = schedule[i] || {};
+          const selIds = selectedEmps[i] || [];
+          const schHrs = employees.filter(e=>selIds.includes(e.id)).reduce((s,e) => {
+            const es = ds[e.id] || {};
+            return s + Object.values(es).filter(v=>v&&v!=="").length * 0.5;
+          }, 0);
+          return { day:d, schHrs, availHrs: calc.availHrs[i], forecast: forecast[i], std: calc.dailyStd[i] };
+        });
+        const totalSch = roundHalf(weekData.reduce((s,d) => s+d.schHrs, 0));
+        const totalAvail = roundHalf(weekData.reduce((s,d) => s+d.availHrs, 0));
+        const weekDiff = roundHalf(totalSch - totalAvail);
+        const totalForecast = forecast.reduce((a,b)=>a+b,0);
+        const weekActualSPH = totalSch > 0 ? totalForecast / totalSch : 0;
+        const allFilled = weekData.every(d => d.schHrs > 0);
+        const sphDiff = Math.round(weekActualSPH) - Math.round(calc.targetSPH);
+        const loopOk = allFilled && sphDiff >= 0;
+        const neededTotalHrs = calc.targetSPH > 0 ? roundHalf(totalForecast / calc.targetSPH) : 0;
+        const hrsToAdjust = roundHalf(totalSch - neededTotalHrs);
+
+        return (
+          <div className="bg-white rounded-2xl shadow-md overflow-hidden">
+            <div className="px-4 py-2.5 bg-gradient-to-r from-violet-500 to-indigo-500 text-white font-semibold text-sm">
+              周排班汇总 · 第二闭环校验
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead><tr className="bg-slate-50/50 text-slate-500">
+                  <th className="px-3 py-2 text-left w-28 font-medium">项目</th>
+                  {DAYS.map(d => <th key={d} className="px-2 py-2 text-center font-medium">{d}</th>)}
+                  <th className="px-2 py-2 text-center font-medium bg-amber-50">合计/均</th>
+                </tr></thead>
+                <tbody className="divide-y divide-slate-100">
+                  <tr><td className="px-3 py-1.5 font-medium text-slate-700">预估营业额</td>
+                    {weekData.map((d,i) => <td key={i} className="px-2 py-1.5 text-center font-mono">{d.forecast.toLocaleString()}</td>)}
+                    <td className="px-2 py-1.5 text-center font-mono bg-amber-50 font-bold">{totalForecast.toLocaleString()}</td>
+                  </tr>
+                  <tr><td className="px-3 py-1.5 font-medium text-slate-700">可排工时</td>
+                    {weekData.map((d,i) => <td key={i} className="px-2 py-1.5 text-center font-mono">{d.availHrs.toFixed(1)}</td>)}
+                    <td className="px-2 py-1.5 text-center font-mono bg-amber-50 font-bold">{totalAvail.toFixed(1)}</td>
+                  </tr>
+                  <tr><td className="px-3 py-1.5 font-medium text-violet-700">排定工时</td>
+                    {weekData.map((d,i) => <td key={i} className={`px-2 py-1.5 text-center font-mono ${d.schHrs>0?"font-bold":"text-slate-300"}`}>{d.schHrs>0?d.schHrs.toFixed(1):"-"}</td>)}
+                    <td className="px-2 py-1.5 text-center font-mono bg-amber-50 font-bold text-violet-700">{totalSch>0?totalSch.toFixed(1):"-"}</td>
+                  </tr>
+                  <tr><td className="px-3 py-1.5 font-medium text-slate-700">差异</td>
+                    {weekData.map((d,i) => {const diff=roundHalf(d.schHrs-d.availHrs); return <td key={i} className={`px-2 py-1.5 text-center font-mono ${d.schHrs===0?"text-slate-300":diff>0?"text-red-600 font-bold":"text-slate-600"}`}>{d.schHrs>0?((diff>=0?"+":"")+diff.toFixed(1)):"-"}</td>;})}
+                    <td className={`px-2 py-1.5 text-center font-mono bg-amber-50 font-bold ${weekDiff>0?"text-red-600":"text-slate-700"}`}>{totalSch>0?((weekDiff>=0?"+":"")+weekDiff.toFixed(1)):"-"}</td>
+                  </tr>
+                  <tr><td className="px-3 py-1.5 font-medium text-amber-800">排定人时营业额</td>
+                    {weekData.map((d,i) => {const sph=d.schHrs>0?d.forecast/d.schHrs:0; return <td key={i} className={`px-2 py-1.5 text-center font-mono ${d.schHrs===0?"text-slate-300":sph<d.std?"text-red-600 font-bold":"text-emerald-700 font-bold"}`}>{d.schHrs>0?Math.round(sph):"-"}</td>;})}
+                    <td className="px-2 py-1.5 text-center font-mono bg-amber-50 font-bold text-amber-800">{totalSch>0?Math.round(weekActualSPH):"-"}</td>
+                  </tr>
+                  <tr className="bg-slate-50"><td className="px-3 py-1.5 font-medium text-slate-600">人时标准</td>
+                    {weekData.map((d,i) => <td key={i} className="px-2 py-1.5 text-center font-mono text-slate-500">{Math.round(d.std)}</td>)}
+                    <td className="px-2 py-1.5 text-center font-mono bg-amber-50 text-slate-500">{Math.round(calc.targetSPH)}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            {/* 闭环状态 */}
+            {allFilled ? (
+              loopOk ? (
+                <div className="px-4 py-4 bg-gradient-to-r from-emerald-50 via-teal-50 to-green-50">
+                  <div className="flex items-center gap-3">
+                    <span className="text-4xl">👍</span>
+                    <div>
+                      <div className="text-base font-bold text-emerald-700">你真棒！第二闭环达成！</div>
+                      <div className="text-xs text-emerald-600 mt-1">
+                        周排定人时均值 <strong>{Math.round(weekActualSPH)}</strong> 元/h ≥ 目标 <strong>{Math.round(calc.targetSPH)}</strong> 元/h
+                        {sphDiff > 0 && <span>（超出目标 +{sphDiff} 元/h）</span>}
+                      </div>
+                      <div className="text-xs text-emerald-500 mt-0.5">第一闭环(标准均值={Math.round(calc.avgStd)}) → 第二闭环(排定均值={Math.round(weekActualSPH)}) ✓ 希望再接再厉！</div>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="px-4 py-3 bg-gradient-to-r from-red-50 via-pink-50 to-rose-50">
+                  <div className="flex items-center gap-2">
+                    <span className="text-lg">⚠️</span>
+                    <div className="flex-1">
+                      <div className="text-sm font-bold text-red-700">第二闭环未达成 — 周排定人时营业额低于目标</div>
+                      <div className="text-xs text-slate-600 mt-0.5">
+                        周排定人时均值 <strong>{Math.round(weekActualSPH)}</strong> 元/h &lt; 目标 <strong>{Math.round(calc.targetSPH)}</strong> 元/h
+                      </div>
+                      <div className="mt-2 text-xs text-red-800 space-y-1 bg-red-100 rounded-lg p-2.5">
+                        <div><strong>偏差分析：</strong></div>
+                        <div>• 排定人时均值低于目标 <strong>{Math.abs(sphDiff)}</strong> 元/h</div>
+                        <div>• 当前周总排定工时 <strong>{totalSch.toFixed(1)}h</strong>，达标所需总工时 ≤ <strong>{neededTotalHrs.toFixed(1)}h</strong></div>
+                        <div>• 工时多排了 <strong>{hrsToAdjust.toFixed(1)}h</strong>，请减少排班工时使周均值回到 {Math.round(calc.targetSPH)} 元/h</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )
+            ) : (
+              <div className="px-4 py-3 bg-gradient-to-r from-slate-50 to-violet-50/30">
+                <div className="text-xs text-slate-500 flex items-center gap-2">
+                  <span>📋</span>
+                  完成全部7天排班后，自动校验第二闭环（周排定人时营业额均值 = 目标 {Math.round(calc.targetSPH)} 元/h）
+                  <span className="text-slate-400">| 已排 {weekData.filter(d=>d.schHrs>0).length}/7 天</span>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
+      <div className="bg-white/60 backdrop-blur-sm rounded-2xl shadow-sm p-4 text-xs text-slate-500 space-y-1">
+        <div><strong>操作说明：</strong>① 先在工具栏点选岗位代码（如"迎"）→ ② 在员工行按住鼠标左右拖拽绘制 → 选"🧹擦除"可清除</div>
+        <div>彩色条带 = 已排班 | 灰色 = 不可排 | 工时 = 格数×0.5h | 排定超过可排工时将触发预警</div>
+        <div><strong>闭环逻辑：</strong>第一闭环（②周系数）= 人时标准均值等于目标 → 第二闭环（⑤排班）= 周排定人时营业额均值必须等于目标，不等则预警</div>
+      </div>
+    </div>
+  );
+}
+
+
+
+// ========== 数据持久化 ==========
+const STORAGE_KEY = "guanyu_schedule_v1";
+
+function saveAllState(state) {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch(e) { console.warn("保存失败",e); }
+}
+
+function loadAllState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch(e) { return null; }
+}
+
+function clearAllState() {
+  try { localStorage.removeItem(STORAGE_KEY); } catch(e) {}
+}
+
+// ========== Excel导出 ==========
+function exportToExcel(data) {
+  const { employees, calc, forecast, schedule, selectedEmps, storeName, weekDates, posCodes, indirectHours, history, normalRevenue, coefficients } = data;
+  if (typeof XLSX === "undefined") { alert("Excel组件加载中，请稍后再试（需要网络）"); return; }
+  const wb = XLSX.utils.book_new();
+  const DAYS = ["周一","周二","周三","周四","周五","周六","周日"];
+
+  // Sheet1: 周汇总
+  const summaryRows = [
+    [storeName + " · 周排班汇总"],
+    [],
+    ["项目",...DAYS,"合计/均"],
+    ["预估营业额",...forecast, forecast.reduce((a,b)=>a+b,0)],
+    ["人时标准",...calc.dailyStd.map(v=>Math.round(v)), Math.round(calc.targetSPH)],
+    ["可排工时",...calc.availHrs.map(v=>roundHalf(v)), roundHalf(calc.availHrs.reduce((a,b)=>a+b,0))],
+  ];
+  const schHrsArr = DAYS.map((_,i) => {
+    const ds = schedule[i]||{};
+    const selIds = selectedEmps[i]||[];
+    return employees.filter(e=>selIds.includes(e.id)).reduce((s,e) => {
+      const es = ds[e.id]||{};
+      return s + Object.values(es).filter(v=>v&&v!=="").length * 0.5;
+    },0);
+  });
+  summaryRows.push(["排定工时",...schHrsArr, roundHalf(schHrsArr.reduce((a,b)=>a+b,0))]);
+  summaryRows.push(["差异",...schHrsArr.map((h,i)=>roundHalf(h-calc.availHrs[i])), roundHalf(schHrsArr.reduce((a,b)=>a+b,0)-calc.availHrs.reduce((a,b)=>a+b,0))]);
+  const sphArr = schHrsArr.map((h,i)=>h>0?Math.round(forecast[i]/h):"-");
+  const totalSch = schHrsArr.reduce((a,b)=>a+b,0);
+  summaryRows.push(["排定人时营业额",...sphArr, totalSch>0?Math.round(forecast.reduce((a,b)=>a+b,0)/totalSch):"-"]);
+  const ws1 = XLSX.utils.aoa_to_sheet(summaryRows);
+  ws1["!cols"] = [{wch:16},...DAYS.map(()=>({wch:12})),{wch:12}];
+  XLSX.utils.book_append_sheet(wb, ws1, "周汇总");
+
+  // Sheet2-8: 每天班表
+  const TIME_SLOTS = [];
+  for(let h=7;h<24;h++){TIME_SLOTS.push(h+":00");TIME_SLOTS.push(h+":30");}
+  for(let h=0;h<2;h++){TIME_SLOTS.push(h+":00");TIME_SLOTS.push(h+":30");}
+
+  DAYS.forEach((day,di) => {
+    const ds = schedule[di]||{};
+    const selIds = selectedEmps[di]||[];
+    const dayEmps = employees.filter(e=>selIds.includes(e.id));
+    const dDate = weekDates&&weekDates[3]?weekDates[3][di]:null;
+    const dateLabel = dDate?`${dDate.getFullYear()}/${dDate.getMonth()+1}/${dDate.getDate()}`:"";
+
+    const rows = [[storeName+" · "+day+"排班表 "+dateLabel]];
+    rows.push(["预估营业额",forecast[di],"人时标准",Math.round(calc.dailyStd[di]),"可排工时",roundHalf(calc.availHrs[di])]);
+    rows.push([]);
+    rows.push(["类型","姓名","给班",...TIME_SLOTS,"工时"]);
+
+    dayEmps.forEach(emp => {
+      const empSlots = ds[emp.id]||{};
+      const slots = TIME_SLOTS.map((_,si)=>empSlots[si]||"");
+      const hrs = slots.filter(v=>v!=="").length*0.5;
+      rows.push([emp.type, emp.name, emp.availability[di], ...slots, hrs]);
+    });
+
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    ws["!cols"] = [{wch:8},{wch:8},{wch:12},...TIME_SLOTS.map(()=>({wch:4})),{wch:6}];
+    XLSX.utils.book_append_sheet(wb, ws, day);
+  });
+
+  // Sheet9: 员工信息
+  const empRows = [["序号","姓名","类型","入职时间",...DAYS]];
+  employees.forEach((e,i) => {
+    empRows.push([i+1, e.name, e.type, e.hireDateUnknown?"不详":e.hireDate, ...e.availability]);
+  });
+  const wsEmp = XLSX.utils.aoa_to_sheet(empRows);
+  wsEmp["!cols"] = [{wch:6},{wch:10},{wch:8},{wch:12},...DAYS.map(()=>({wch:12}))];
+  XLSX.utils.book_append_sheet(wb, wsEmp, "员工信息");
+
+  const fileName = (storeName||"排班表") + ".xlsx";
+  XLSX.writeFile(wb, fileName);
+}
+
+function App() {
+  const saved = useMemo(() => loadAllState(), []);
+  const [tab, setTab] = useState(0);
+  const [history, setHistory] = useState(saved?.history || DEFAULT_HISTORY);
+  const [normalRevenue, setNormalRevenue] = useState(saved?.normalRevenue || DEFAULT_NORMAL_REVENUE);
+  const [forecast, setForecast] = useState(saved?.forecast || DEFAULT_FORECAST);
+  const [employees, setEmployees] = useState(saved?.employees || DEFAULT_EMPLOYEES);
+  const [fullTimeHours, setFullTimeHours] = useState(saved?.fullTimeHours ?? 203);
+  const [hourlyCost, setHourlyCost] = useState(saved?.hourlyCost ?? 30);
+  const [storeName, setStoreName] = useState(saved?.storeName || "某品牌·某门店");
+  const [indirectHours, setIndirectHours] = useState(saved?.indirectHours || DEFAULT_INDIRECT);
+  const [schedule, setSchedule] = useState(saved?.schedule || {});
+  const [selectedEmps, setSelectedEmps] = useState(saved?.selectedEmps || {});
+  const [posCodes, setPosCodes] = useState(saved?.posCodes || DEFAULT_POS_CODES);
+  const [weekStartDate, setWeekStartDate] = useState(saved?.weekStartDate || "");
+  const weekDates = useMemo(() => computeWeekDates(weekStartDate), [weekStartDate]);
+  const [coefficients, setCoefficients] = useState(() => {
+    if (saved?.coefficients) return saved.coefficients;
+    const c = runCalc(DEFAULT_HISTORY, DEFAULT_FORECAST, [1,1,1,1,1,1,1], DEFAULT_NORMAL_REVENUE);
+    return autoCalcCoeffs(DEFAULT_FORECAST, c.dayAvgRev, c.dayAvgSPH, c.avgSPH);
+  });
+  const calc = useMemo(() => runCalc(history, forecast, coefficients, normalRevenue), [history, forecast, coefficients, normalRevenue]);
+
+  // 自动重算周系数
+  const recalcCoeffs = () => {
+    const c = runCalc(history, forecast, [1,1,1,1,1,1,1], normalRevenue);
+    setCoefficients(autoCalcCoeffs(forecast, c.dayAvgRev, c.dayAvgSPH, c.avgSPH));
+  };
+
+  // 自动保存
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      saveAllState({ history, normalRevenue, forecast, employees, fullTimeHours, hourlyCost, storeName, indirectHours, schedule, selectedEmps, posCodes, weekStartDate, coefficients });
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [history, normalRevenue, forecast, employees, fullTimeHours, hourlyCost, storeName, indirectHours, schedule, selectedEmps, posCodes, weekStartDate, coefficients]);
+
+  const handleExport = () => {
+    exportToExcel({ employees, calc, forecast, schedule, selectedEmps, storeName, weekDates, posCodes, indirectHours, history, normalRevenue, coefficients });
+  };
+
+  const handleClearData = () => {
+    if(confirm("确定要清空所有数据吗？此操作不可撤销。")) {
+      clearAllState();
+      window.location.reload();
+    }
+  };
+  const TABS = ["① 历史数据与目标","② 周系数与工时","③ 间接工时","④ 员工信息","⑤ 排班表"];
+
+  const [editingStore, setEditingStore] = useState(false);
+
+  return (
+    <div className="min-h-screen" style={{background:"linear-gradient(135deg,#f0f4ff 0%,#fdf2f8 40%,#f0fdf4 70%,#fefce8 100%)"}}>
+      {/* Header */}
+      <div className="text-white shadow-xl" style={{background:"linear-gradient(135deg,#6366f1 0%,#8b5cf6 40%,#a855f7 70%,#c084fc 100%)"}}>
+        <div className="max-w-7xl mx-auto px-4 py-3 flex items-center gap-4">
+          <img src={LOGO_SRC} alt="观宇咨询" className="h-10 rounded-xl shadow-md bg-white/20 p-0.5"/>
+          <div className="flex-1">
+            <h1 className="text-xl font-bold tracking-wider" style={{letterSpacing:"0.15em",textShadow:"0 1px 3px rgba(0,0,0,0.15)"}}>智能排班系统</h1>
+            {editingStore ? (
+              <input value={storeName} onChange={e=>setStoreName(e.target.value)} autoFocus
+                onBlur={()=>setEditingStore(false)} onKeyDown={e=>{if(e.key==="Enter")setEditingStore(false);}}
+                className="mt-0.5 bg-white/15 border border-white/25 rounded-xl px-3 py-1 text-sm text-white focus:outline-none focus:ring-2 focus:ring-white/40 w-56 backdrop-blur-sm"/>
+            ) : (
+              <div className="mt-0.5 text-sm text-slate-300 cursor-pointer hover:text-white flex items-center gap-1" onClick={()=>setEditingStore(true)}>
+                {storeName || "点击设置门店名称"} <span className="text-xs opacity-50">✎</span>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+      {/* Tabs */}
+      <div className="bg-white/80 backdrop-blur-lg border-b border-slate-100 shadow-sm sticky top-0 z-10">
+        <div className="max-w-7xl mx-auto px-4 flex items-center justify-between">
+          <div className="flex">
+            {TABS.map((t,i) => (
+              <button key={i} onClick={()=>setTab(i)} className={`px-5 py-3 text-sm font-medium border-b-2 transition ${tab===i?"border-violet-500 text-violet-700 bg-violet-50/60":"border-transparent text-slate-400 hover:text-violet-600 hover:bg-violet-50/40"}`}>{t}</button>
+            ))}
+          </div>
+          <div className="flex items-center gap-3 text-xs text-slate-500">
+            <span>目标 <strong className="text-violet-600 text-sm">{Math.round(calc.targetSPH)}</strong> 元/h</span>
+            <span>周可排 <strong className="text-emerald-600 text-sm">{calc.totalHrs.toFixed(1)}</strong> h</span>
+            <button onClick={handleExport} className="px-3 py-1.5 bg-gradient-to-r from-emerald-500 to-teal-500 text-white text-xs font-bold rounded-xl hover:shadow-lg transition-all" title="导出Excel">📊 导出</button>
+            <button onClick={handleClearData} className="px-2 py-1.5 text-slate-400 hover:text-red-500 text-xs rounded-xl hover:bg-red-50 transition-all" title="清空数据">🗑️</button>
+          </div>
+        </div>
+      </div>
+      <div className="max-w-7xl mx-auto px-4 py-6">
+        {tab===0 && <Tab1 history={history} setHistory={setHistory} normalRevenue={normalRevenue} setNormalRevenue={setNormalRevenue} calc={calc} weekDates={weekDates}/>}
+        {tab===1 && <Tab2 coefficients={coefficients} setCoefficients={setCoefficients} forecast={forecast} setForecast={setForecast} calc={calc} recalcCoeffs={recalcCoeffs} fullTimeHours={fullTimeHours} setFullTimeHours={setFullTimeHours} hourlyCost={hourlyCost} setHourlyCost={setHourlyCost} weekStartDate={weekStartDate} setWeekStartDate={setWeekStartDate} weekDates={weekDates}/>}
+        {tab===2 && <TabIndirect indirectHours={indirectHours} setIndirectHours={setIndirectHours}/>}
+        {tab===3 && <Tab3 employees={employees} setEmployees={setEmployees}/>}
+        {tab===4 && <Tab4 employees={employees} calc={calc} forecast={forecast} schedule={schedule} setSchedule={setSchedule} storeName={storeName} posCodes={posCodes} setPosCodes={setPosCodes} weekDates={weekDates} hourlyCost={hourlyCost} selectedEmps={selectedEmps} setSelectedEmps={setSelectedEmps}/>}
+      </div>
+    </div>
+  );
+}
+
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+<script>
+window.addEventListener("load", function() {
+  if (!navigator.onLine) {
+    document.getElementById("offline-banner").classList.add("show");
+    setTimeout(function(){ document.getElementById("offline-banner").classList.remove("show"); }, 5000);
+  }
+});
+</script>
+</body>
+</html>
